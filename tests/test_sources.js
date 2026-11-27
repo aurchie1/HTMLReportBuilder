@@ -66,4 +66,11 @@ el.querySelector("[data-act=rm]").click(); assert.deepStrictEqual(removed, ["peo
 draw({ on: [{ left: "cid", right: "customer_id" }] }); api = draw({ on: [{ left: "cid", right: "customer_id" }] });
 const h2 = el.querySelector("[data-act=how]"); h2.value = "outer"; fire(h2, "change"); assert.strictEqual(joins.length, 1);
 api.destroy(); assert.strictEqual(el.innerHTML, ""); fire(el, "change"); assert.strictEqual(joins.length, 1);
+// SQLite sources show their query and an "Edit query" button (primary and extras) only when onSql is given
+const sqls = [];
+WS.render(el, { primary: { id: "data", label: "shop.db", rows: 3, cols: 2, sql: "SELECT * FROM t WHERE x = '" + XSS + "'" }, extras: [{ id: "people", label: "p.db", rows: 2, cols: 2, join: { on: [] }, sql: "select 1" }],
+  steps: [{ id: "people", error: "choose a key column to join on" }], onJoin: () => {}, onRemove: () => {}, onSql: (id) => sqls.push(id) });
+assert.ok(!el.querySelector("img")); assert.match(el.querySelector("[data-pid=data] .sql").textContent, /^SQL: SELECT \* FROM t WHERE/);
+el.querySelector("[data-pid=data] [data-act=sql]").click(); el.querySelector("[data-id=people] [data-act=sql]").click(); assert.deepStrictEqual(sqls, ["data", "people"]);
+WS.render(el, { primary: { id: "data", label: "a", rows: 1, cols: 1, sql: "select 1" }, extras: [] }); assert.ok(!el.querySelector("[data-act=sql]") && el.querySelector(".sql"), "no button without onSql");
 console.log("PASS rh-sources DOM");

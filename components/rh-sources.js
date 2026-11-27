@@ -1,16 +1,16 @@
 /*!
- * rh-sources v1.0.0  (Report Hub)
+ * rh-sources v1.1.0  (Report Hub)
  * Editor for a report's data sources: the primary file plus extra sources joined onto it ("combined" model: every panel
  * uses the one combined table). Shows each join's keys, type and match report, so problems are visible before analysis.
  * Dependencies: rh-core.  Pairs with rh-map (Map.combine produces the `steps` this renders).
  *
  * DOM
  *   Sources.render(el, {
- *       primary: {id, label, rows, cols},                    label = what the user loaded (file name or "pasted data")
- *       extras:  [{id, label, rows, cols, join:{on:[{left,right}], how}}],
+ *       primary: {id, label, rows, cols, sql?},               label = what the user loaded (file name or "pasted data"); sql = SQLite query text
+ *       extras:  [{id, label, rows, cols, join:{on:[{left,right}], how}, sql?}],
  *       steps:   Map.combine(...).steps                       (same order as extras)
  *       result:  {rows, cols}                                 the combined table
- *       onJoin(id, join), onRemove(id) })  -> {destroy()}
+ *       onJoin(id, join), onRemove(id), onSql?(id) })  -> {destroy()}     onSql set: SQLite sources get an "Edit query" button
  * Pure
  *   Sources.describe(step, label) -> {level:"ok"|"warn"|"bad", text}   one-line plain-English join report
  *   Sources.HOW -> [[value, label]]
@@ -45,6 +45,7 @@
     ".rh-src select{background:var(--panel,#121923);color:var(--ink,#e6edf5);border:1px solid var(--line-2,#33425a);border-radius:6px;padding:3px 6px;font:12px var(--mono,monospace);max-width:100%}" +
     ".rh-src button{font:600 12px var(--sans,system-ui);padding:4px 10px;border-radius:7px;border:1px solid var(--line-2,#33425a);background:var(--panel,#121923);color:var(--ink,#e6edf5);cursor:pointer}.rh-src button:hover{border-color:var(--accent,#2dd4bf)}.rh-src button.rm:hover{border-color:var(--bad,#f87171);color:var(--bad,#f87171)}" +
     ".rh-src .rep{margin-top:8px;font:12px var(--sans,system-ui)}.rh-src .rep.ok{color:var(--ok,#34d399)}.rh-src .rep.warn{color:var(--warn,#fbbf24)}.rh-src .rep.bad{color:var(--bad,#f87171)}" +
+    ".rh-src .sql{margin-top:6px;font:12px var(--mono,monospace);color:var(--muted,#93a3b8);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}" +
     ".rh-src .res{font:12px var(--mono,monospace);color:var(--muted,#93a3b8)}.rh-src .res b{color:var(--ink,#e6edf5)}";
   function injectCss(doc) { if (!doc.getElementById("rh-sources-css")) { var s = doc.createElement("style"); s.id = "rh-sources-css"; s.textContent = CSS; doc.head.appendChild(s); } }
 
@@ -55,16 +56,22 @@
     return h;
   }
 
+  function sqlLine(x, o) {
+    if (!x.sql) return { btn: "", line: "" };
+    var q = String(x.sql).replace(/\s+/g, " "); if (q.length > 160) q = q.slice(0, 157) + "…";
+    return { btn: o.onSql ? "<button type='button' data-act='sql' aria-label='Edit the SQLite query for " + esc(x.label) + "'>Edit query</button>" : "", line: "<div class='sql' title='" + esc(x.sql) + "'>SQL: " + esc(q) + "</div>" };
+  }
   function render(el, o) {
     var doc = el.ownerDocument || root.document; injectCss(doc);
     if (el.__rhSources) el.__rhSources.destroy();
     el.classList.add("rh-src");
     var p = o.primary, extras = o.extras || [], steps = o.steps || [], h = "";
-    h += "<div class='s'><div class='hd'><span class='badge'>primary</span><span class='nm'>" + esc(p.label) + "</span><span class='dim'>" + n(p.rows) + " rows × " + n(p.cols) + " columns</span></div></div>";
+    var ps = sqlLine(p, o);
+    h += "<div class='s' data-pid='" + esc(p.id) + "'><div class='hd'><span class='badge'>primary</span><span class='nm'>" + esc(p.label) + "</span><span class='dim'>" + n(p.rows) + " rows × " + n(p.cols) + " columns</span>" + (ps.btn ? "<span class='sp'></span>" + ps.btn : "") + "</div>" + ps.line + "</div>";
     extras.forEach(function (x, i) {
-      var st = steps[i] || {}, j = x.join || {}, on = (j.on && j.on.length ? j.on : [{ left: "", right: "" }]), d = describe(st, x.label);
-      h += "<div class='s' data-id='" + esc(x.id) + "'><div class='hd'><span class='badge'>+ join</span><span class='nm'>" + esc(x.label) + "</span><span class='dim'>" + (x.rows == null ? "not loaded" : n(x.rows) + " rows × " + n(x.cols) + " columns") + "</span><span class='sp'></span>" +
-        "<button type='button' class='rm' data-act='rm' aria-label='Remove source " + esc(x.label) + "'>Remove</button></div>" +
+      var st = steps[i] || {}, j = x.join || {}, on = (j.on && j.on.length ? j.on : [{ left: "", right: "" }]), d = describe(st, x.label), xs = sqlLine(x, o);
+      h += "<div class='s' data-id='" + esc(x.id) + "'><div class='hd'><span class='badge'>+ join</span><span class='nm'>" + esc(x.label) + "</span><span class='dim'>" + (x.rows == null ? "not loaded" : n(x.rows) + " rows × " + n(x.cols) + " columns") + "</span><span class='sp'></span>" + xs.btn +
+        "<button type='button' class='rm' data-act='rm' aria-label='Remove source " + esc(x.label) + "'>Remove</button></div>" + xs.line +
         "<div class='keys'>" + on.map(function (k, ki) {
           return "<div class='kr' data-k='" + ki + "'>" + (ki ? "and" : "Match") + " <select data-side='left' aria-label='Key column in the table above'>" + opts(st.leftColumns || [], k.left, "column above…") + "</select> = " +
             "<select data-side='right' aria-label='Key column in " + esc(x.label) + "'>" + opts(st.rightColumns || [], k.right, "column in " + x.label + "…") + "</select>" +
@@ -88,7 +95,9 @@
       if (o.onJoin) o.onJoin(card.getAttribute("data-id"), jn);
     }
     function onClick(e) {
-      var b = e.target.closest("button[data-act]"), card = b && b.closest("[data-id]"); if (!card) return;
+      var b = e.target.closest("button[data-act]");
+      if (b && b.getAttribute("data-act") === "sql") { var sc = b.closest("[data-id],[data-pid]"); if (sc && o.onSql) o.onSql(sc.getAttribute("data-id") || sc.getAttribute("data-pid")); return; }
+      var card = b && b.closest("[data-id]"); if (!card) return;
       var id = card.getAttribute("data-id"), act = b.getAttribute("data-act"), jn = current(card);
       if (act === "rm") { if (o.onRemove) o.onRemove(id); return; }
       if (act === "addkey") { var row = b.closest(".kr"), keys = card.querySelector(".keys"), first = keys.querySelector(".kr[data-k]"), cp = first.cloneNode(true);
@@ -102,5 +111,5 @@
     el.__rhSources = api; return api;
   }
 
-  RH.register({ name: "rh-sources", version: "1.0.0", deps: ["rh-core"], api: { render: render, describe: describe, HOW: HOW } });
+  RH.register({ name: "rh-sources", version: "1.1.0", deps: ["rh-core"], api: { render: render, describe: describe, HOW: HOW } });
 })(typeof window !== "undefined" ? window : globalThis);

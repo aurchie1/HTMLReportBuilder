@@ -138,6 +138,33 @@ const txt = u8 => Buffer.from(u8).toString("utf8");
     $(w, "sources").querySelector("[data-id=customers] [data-act=rm]").click(); await waitFor(() => !w.__RH_APP__.state().raw.has("name"), 8000, "removed");
     eq(m.data.length, 2); ok(!st.pkg.files["data/customers.csv"], "file dropped"); eq(w.__RH_APP__.state().raw.nrows, 30);
   });
+  await t("sqlite: drop a .db, query it in the dialog, join a second query, edit the query; only results ship and re-import keeps the queries", async () => {
+    const { DatabaseSync } = require("node:sqlite"), dbp = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "rh-e2e-db-")), "shop.db"), d = new DatabaseSync(dbp);
+    d.exec("CREATE TABLE orders(id INTEGER, cust TEXT, amount REAL); CREATE TABLE customers(cust TEXT, name TEXT);");
+    for (let i = 0; i < 40; i++) d.prepare("INSERT INTO orders VALUES (?,?,?)").run(i, "c" + (i % 4), 10 + i);
+    for (let i = 0; i < 4; i++) d.prepare("INSERT INTO customers VALUES (?,?)").run("c" + i, "Name" + i); d.close();
+    const dbBytes = fs.readFileSync(dbp), w = await open(path.join(root, "hub.html"), { idb: freshIdb() }); w.document.getElementById("hub-new").click(); await waitFor(() => !$(w, "v-report").hidden, 3000);
+    const pick = (zone, f) => { const inp = $(w, zone).querySelector("input"); Object.defineProperty(inp, "files", { value: [f], configurable: true }); inp.dispatchEvent(new w.Event("change")); };
+    const dlg = async (q) => { await waitFor(() => w.document.querySelector(".rh-sql [data-a=st]") && /rows/.test(w.document.querySelector(".rh-sql [data-a=st]").textContent), 20000, "sqlite dialog");
+      const box = w.document.querySelector(".rh-sql"); if (q) { const ta = box.querySelector("textarea"); ta.value = q; ta.dispatchEvent(new w.Event("input")); box.querySelector("[data-a=run]").click(); } box.querySelector("[data-a=use]").click(); };
+    pick("r-drop", new File([dbBytes], "shop.db")); await dlg("SELECT id, cust, amount FROM orders WHERE amount >= 20");
+    await waitFor(() => w.__RH_APP__.state().raw && w.__RH_APP__.state().raw.nrows === 30, 15000, "primary from sqlite");
+    let m = w.__RH_APP__.state().pkg.manifest; eq(m.data[0].file, "data/data.csv"); eq(m.data[0].label, "shop.db"); eq(m.meta.app, "Report Hub " + w.RH.APP_VERSION); eq(w.document.getElementById("hub-ver").textContent, "1.0.0"); eq(m.data[0].sqlite.query, "SELECT id, cust, amount FROM orders WHERE amount >= 20");
+    ok(!Object.keys(w.__RH_APP__.state().pkg.files).some(k => /\.db$/.test(k)), "the .db is not stored in the report");
+    ok(/SQL: SELECT id, cust/.test($(w, "sources").textContent), "query shown on the primary card");
+    pick("src-drop", new File([dbBytes], "shop.db")); await dlg("SELECT cust, name FROM customers");
+    await waitFor(() => w.__RH_APP__.state().raw.has("name"), 15000, "sqlite source joined");
+    eq(m.data[1].id, "shop"); eq(JSON.stringify(m.data[1].join.on), JSON.stringify([{ left: "cust", right: "cust" }])); eq(w.__RH_APP__.state().raw.value("name", 0), "Name2");   // first row has id 10 -> cust c2
+    $(w, "sources").querySelector("[data-pid=data] [data-act=sql]").click(); await dlg("SELECT id, cust, amount FROM orders");   // db bytes kept in memory for this session
+    await waitFor(() => w.__RH_APP__.state().raw.nrows === 40, 15000, "edited query"); m = w.__RH_APP__.state().pkg.manifest; eq(m.data[0].sqlite.query, "SELECT id, cust, amount FROM orders"); ok(w.__RH_APP__.state().raw.has("name"), "join kept");
+    ok(w.RH.get("rh-config").validate(m).ok);
+    const parts = w.RH.get("rh-export").readParts(w.document), files = w.RH.get("rh-export").folderFiles({ manifest: JSON.parse(JSON.stringify(m)), files: w.__RH_APP__.state().pkg.files }, parts);
+    ok(!Object.keys(files).some(k => /\.db$/.test(k)), "export has no database file"); ok(/rh-sqljs/.test(txt(files["report.html"])), "report carries the engine");
+    const w2 = await open(path.join(root, "hub.html"), { idb: freshIdb() }); await waitFor(() => $(w2, "cards"), 3000); ok(await w2.__RH_APP__.importMap(Object.assign({}, files)));
+    await waitFor(() => w2.document.querySelectorAll(".card").length === 1, 4000, "card"); w2.document.querySelector(".card [data-a=open]").click();
+    await waitFor(() => w2.__RH_APP__.state().raw && w2.__RH_APP__.state().raw.has("name"), 15000, "reopened");
+    eq(w2.__RH_APP__.state().raw.nrows, 40); eq(w2.__RH_APP__.state().pkg.manifest.data[1].sqlite.query, "SELECT cust, name FROM customers");
+  });
   const bad = results.filter(r => !r.ok).length; for (const r of results) console.log((r.ok ? "PASS " : "FAIL ") + r.name + (r.detail ? "  [" + String(r.detail).slice(0, 260) + "]" : ""));
   console.log("page errors:", errors.length ? errors.slice(0, 5) : "none"); console.log(bad ? `\n${bad} FAILED` : `\nall ${results.length} passed`); process.exit(bad || errors.length ? 1 : 0);
 })();
