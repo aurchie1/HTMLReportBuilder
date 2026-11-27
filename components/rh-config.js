@@ -95,6 +95,7 @@
         if (!d.file || /(^|\/)\.\.(\/|$)|^\/|\\|:/.test(d.file)) errors.push("data[" + i + "].file must be a safe relative path");
         else if (!/^data\//.test(d.file)) warnings.push("data[" + i + "].file is outside data/");
         if (!d.sha256) warnings.push("data[" + i + "] has no sha256 (integrity unchecked)");
+        if (d.sqlite != null && (typeof d.sqlite !== "object" || typeof d.sqlite.db !== "string" || typeof d.sqlite.query !== "string")) errors.push("data[" + i + "].sqlite needs string db and query");
         if (i > 0 && d.join != null) {
           if (typeof d.join !== "object" || !Array.isArray(d.join.on)) errors.push("data[" + i + "].join.on must be an array of {left, right} key pairs");
           else if (d.join.on.some(function (k) { return !k || typeof k.left !== "string" || typeof k.right !== "string"; })) errors.push("data[" + i + "].join.on entries need string left and right column names");

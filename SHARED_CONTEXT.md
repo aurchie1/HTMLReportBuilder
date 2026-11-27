@@ -17,7 +17,7 @@ Report Hub: a browser-based HTML report builder. Plain JS components in `compone
 - Source files MUST use LF line endings. CRLF breaks the e2e byte-for-byte round trip (the HTML parser normalises CRLF inside the embedded bundle).
 
 ## Commands (from repo root unless noted)
-- Unit: `node tests/test_m1.js`, `test_m2.js`, `test_m3.js`, `test_m5.js`, `test_map.js`, `test_calendar.js`, `test_paste.js`, `test_bind.js`
+- Unit: `node tests/test_m1.js`, `test_m2.js`, `test_m3.js`, `test_m5.js`, `test_map.js`, `test_calendar.js`, `test_paste.js`, `test_bind.js`, `test_sources.js`, `test_sqlite.js`
 - DOM/e2e (need jsdom + fake-indexeddb on NODE_PATH): `cd tests; node dom_m4.node.js ..; node e2e_m5.node.js ..`
 - Build + gate: `cd build; node build.js; node shipping_check.js`
 
@@ -26,10 +26,11 @@ Report Hub: a browser-based HTML report builder. Plain JS components in `compone
 
 ## Current state
 - `rh-map` v1.2.0: CSV field mapping to typed Frames, multi-file `loadMany`, spec-driven joins (`applyJoins`/`join`, keys may be `{left,right}` with different names), `validate`, `previewJoin`, `combine` (primary + ordered join steps -> one frame, per-step report/error, clash renames `name_<id>`, column `origin`), `suggestKeys`. Tests: `tests/test_map.js`.
-- Multiple data sources ("combined" model, chosen by user): `manifest.data[0]` = primary (keeps ingest/cleaning/schema, applied to the combined table); `data[1..]` = `{id, file:"data/<id>.<ext>", label, ingest:{types}, join:{on:[{left,right}], how:left|inner|outer}}`, joined onto it in order. All panels see the one combined table. UI: "Sources & joins" under the Data section (`rh-sources` v1.0.0: key selects, join type, match report, remove) + add-source dropzone and paste box. New source auto-picks a key via `suggestKeys`. Replacing the primary keeps extras. `rh-config.validate` checks `join`. Tests: `tests/test_sources.js`.
+- Multiple data sources ("combined" model, chosen by user): `manifest.data[0]` = primary (keeps ingest/cleaning/schema, applied to the combined table); `data[1..]` = `{id, file:"data/<id>.<ext>", label, ingest:{types}, join:{on:[{left,right}], how:left|inner|outer}}`, joined onto it in order. All panels see the one combined table. UI: "Sources & joins" under the Data section (`rh-sources` v1.1.0: key selects, join type, match report, remove) + add-source dropzone and paste box. New source auto-picks a key via `suggestKeys`. Replacing the primary keeps extras. `rh-config.validate` checks `join`. Tests: `tests/test_sources.js`.
 - `rh-calendar` v1.0.0: month/week calendar; events mode (colour by category, "+N more"), heat mode (count/sum/mean/min/max per day), upcoming list, keyboard grid, "Calendar" panel adapter (date/value/label/category/end slots). Tests: `tests/test_calendar.js` (pure + jsdom DOM + panel).
 - `rh-paste` v1.0.0: paste-from-Excel box in the Data section (+ Ctrl+V on the dropzone); parses TSV/CSV text, unformats `1,234`/`$`/`(350)`, emits clean CSV -> same path as a dropped file (saved as data/data.csv). Tests: `tests/test_paste.js`.
 - `rh-bind` v1.1.0: column filter box when >12 columns; window edge auto-scroll during any drag (fixes: couldn't reach slots below a long Columns list). App caps Components/Columns/Values lists at 220px. Tests: `tests/test_bind.js`.
+- **Branch `greedy` (experiment): embedded SQLite.** `rh-sqljs` = vendored sql.js 1.17.0 (MIT) with the wasm inlined as base64 (~958 KB; regenerate with `node build/vendor_sqljs.js <node_modules/sql.js>`, never hand-edit; network paths replaced by a throwing stub). `rh-sqlite` v1.0.0: `open(bytes)` read-only in-memory DB, `checkQuery` (single SELECT/WITH/VALUES only), `parseConnection` (file paths / `Data Source=` / `file:` / `sqlite:///`; rejects server strings), `dialog` (table list, SQL box, preview, optional connection string). Dropping a .db opens the dialog; the query RESULT is stored as `data/<id>.csv` and the entry gets `sqlite:{db,query,connection?}`; the .db itself never ships. "Edit query" in Sources re-opens it (re-picks the file if not in memory). Cost: every hub/report is ~+960 KB (hub ~1.29 MB). Local refresh (not shipped, Node 22.5+ `node:sqlite`): `node tools/refresh_sqlite.js <reportFolder> [--connection "<conn>"] [--connection <id>=<conn>] [--dry-run]` re-runs saved queries and rewrites data + manifest (report.html untouched). Tests: `tests/test_sqlite.js` + e2e sqlite test.
 - Build ORDER includes `rh-paste` (after rh-ingest), `rh-map` + `rh-sources` (after rh-frame) and `rh-calendar` (after rh-panels). hub.html + SampleReport rebuilt; shipping check PASS; all suites pass.
 
 ## Open items
@@ -40,6 +41,8 @@ Report Hub: a browser-based HTML report builder. Plain JS components in `compone
 - `docs/catalog.md` may be a published copy of `catalog.md`; not updated.
 
 ## Log
+- 2026-11-27 (Copilot): released **v1.0.0** from branch `greedy` (tag `v1.0.0`; main not merged yet). `RH.APP_VERSION` in rh-core (bump with CHANGELOG.md), shown in hub header, stamped as `meta.app` on new/edited reports.
+- 2026-11-27 (Copilot, branch greedy): embedded SQLite (rh-sqljs vendored sql.js, rh-sqlite dialog/guards), Edit query in rh-sources, tools/refresh_sqlite.js; tests; rebuilt; shipping check PASS.
 - 2026-11-27 (Copilot): multiple data sources joined into one table (rh-map combine/suggestKeys, rh-sources UI, app-boot wiring, config validation); tests; rebuilt.
 - 2026-11-27 (Copilot): rh-paste (paste from Excel) + rh-bind filter/auto-scroll; tests; rebuilt; shipping check PASS. Note: jsdom require can take ~75 s on this machine (AV scanning), DOM tests are slow, not hung.
 - 2026-11-27 (Copilot): added `rh-calendar` + panel adapter + tests; fixed CRLF in new files; rebuilt; all suites + shipping check pass.

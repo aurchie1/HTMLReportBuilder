@@ -5,7 +5,7 @@
   "use strict";
   var RH = window.RH, $ = function (id) { return document.getElementById(id); };
   var Cfg = RH.get("rh-config"), Pkg = RH.get("rh-package"), Ing = RH.get("rh-ingest"), Pr = RH.get("rh-profile"), Cl = RH.get("rh-clean"), G = RH.get("rh-grid"), B = RH.get("rh-bind"), P = RH.get("rh-panels"),
-      V = RH.get("rh-values"), UI = RH.get("rh-ui"), St = RH.get("rh-store"), E = RH.get("rh-export"), Sm = RH.get("rh-sample"), Mp = RH.get("rh-map"), Src = RH.get("rh-sources"), esc = RH.escapeHtml;
+      V = RH.get("rh-values"), UI = RH.get("rh-ui"), St = RH.get("rh-store"), E = RH.get("rh-export"), Sm = RH.get("rh-sample"), Mp = RH.get("rh-map"), Src = RH.get("rh-sources"), Sq = RH.get("rh-sqlite"), esc = RH.escapeHtml;
   var modeMeta = document.querySelector('meta[name="rh-mode"]'), MODE = modeMeta ? modeMeta.content : "hub", cur = null, grids = {}, ctl = {}, editMode = true, unsub = null;
 
   /* ---------- shell ---------- */
@@ -29,7 +29,8 @@
   function manifest() { return cur.pkg.manifest; }
   function dataEntry() { return manifest().data[0]; }
   function setStatus() { var s = $("r-status"); s.textContent = cur.dirty ? "unsaved changes" : "saved"; s.className = "chip " + (cur.dirty ? "warn" : "ok"); }
-  function touch() { if (!cur.dirty) { cur.dirty = true; manifest().meta.generated = new Date().toISOString(); $("r-gen").textContent = manifest().meta.generated.slice(0, 10); } setStatus(); }
+  var APP = "Report Hub " + RH.APP_VERSION;
+  function touch() { if (!cur.dirty) { cur.dirty = true; manifest().meta.app = APP; manifest().meta.generated = new Date().toISOString(); $("r-gen").textContent = manifest().meta.generated.slice(0, 10); } setStatus(); }
   function snapshot() { return { manifest: JSON.parse(JSON.stringify(manifest())), files: cur.pkg.files }; }
   window.addEventListener("beforeunload", function (e) { if (cur && cur.dirty) { e.preventDefault(); e.returnValue = ""; } });
 
@@ -95,8 +96,9 @@
     if (!pc || !pc.frame || !cur.combo) { wrap.hidden = true; if (ctl.sources) { ctl.sources.destroy(); ctl.sources = null; } return; }
     wrap.hidden = false;
     ctl.sources = Src.render($("sources"), {
-      primary: { id: d.id, label: labelOf(d), rows: pc.frame.nrows, cols: pc.frame.ncols },
-      extras: extras().map(function (e) { var c = cur.parsed[e.id]; return { id: e.id, label: labelOf(e), rows: c && c.frame ? c.frame.nrows : null, cols: c && c.frame ? c.frame.ncols : null, join: e.join }; }),
+      primary: { id: d.id, label: labelOf(d), rows: pc.frame.nrows, cols: pc.frame.ncols, sql: d.sqlite && d.sqlite.query },
+      onSql: Sq ? editQuery : null,
+      extras: extras().map(function (e) { var c = cur.parsed[e.id]; return { id: e.id, label: labelOf(e), rows: c && c.frame ? c.frame.nrows : null, cols: c && c.frame ? c.frame.ncols : null, join: e.join, sql: e.sqlite && e.sqlite.query }; }),
       steps: cur.combo.steps, result: { rows: cur.raw.nrows, cols: cur.raw.ncols },
       onJoin: function (id, j) { entryById(id).join = j; touch(); recombine(); },
       onRemove: function (id) {
@@ -104,16 +106,41 @@
         manifest().data = manifest().data.filter(function (x) { return x !== e; }); delete cur.pkg.files[e.file]; delete cur.parsed[e.id]; touch(); recombine(); toast("Removed " + labelOf(e), "ok");
       } });
   }
+  /* SQLite: the .db stays outside the report; only the query result (CSV) + {db, query, connection} are saved. db bytes are kept in memory for re-querying this session */
+  async function sqliteFirst(f, prev) {
+    if (!Sq || !RH.get("rh-sqljs") || !f) return null;
+    var head = new Uint8Array(await f.slice(0, 16).arrayBuffer()); if (!Sq.isSqlite(head)) { if (Sq.isSqliteName(f.name)) throw new Error(f.name + " is not a SQLite database file."); return null; }
+    var bytes = new Uint8Array(await f.arrayBuffer()); cur.dbs[f.name] = bytes;
+    var r = await Sq.dialog({ name: f.name, bytes: bytes, query: prev && prev.query, connection: prev && prev.connection });
+    if (!r) return { cancelled: true };
+    var sq = { db: f.name, query: r.query }; if (r.connection) sq.connection = r.connection;
+    return { file: r.file, label: f.name, meta: { sqlite: sq }, rows: r.result.rows.length };
+  }
+  function editQuery(id) {
+    var e = entryById(id); if (!e || !e.sqlite) return;
+    var run = function (bytes, name) {
+      cur.dbs[name] = bytes;
+      Sq.dialog({ name: name, bytes: bytes, query: e.sqlite.query, connection: e.sqlite.connection }).then(async function (r) {
+        if (!r) return;
+        cur.pkg.files[e.file] = new Uint8Array(await r.file.arrayBuffer()); e.sqlite = { db: name, query: r.query }; if (r.connection) e.sqlite.connection = r.connection;
+        delete cur.parsed[e.id]; touch(); await loadData(); refreshPanels(); renderHeader(); toast("Re-ran the query: " + r.result.rows.length.toLocaleString() + " rows", "ok");
+      }).catch(function (err) { toast(err.message, "warn"); });
+    };
+    if (cur.dbs[e.sqlite.db]) return run(cur.dbs[e.sqlite.db], e.sqlite.db);
+    var inp = document.createElement("input"); inp.type = "file"; inp.accept = ".sqlite,.sqlite3,.db,.db3,.s3db,.sl3";   // must open inside the click gesture
+    inp.onchange = function () { var f = inp.files[0]; if (f) f.arrayBuffer().then(function (b) { b = new Uint8Array(b); if (!Sq.isSqlite(b)) throw new Error(f.name + " is not a SQLite database file."); run(b, f.name); }).catch(function (err) { toast(err.message, "warn"); }); };
+    toast("Choose " + e.sqlite.db + " to edit the query", "info"); inp.click();
+  }
   function uniqueId(name) {
     var base = String(name || "source").replace(/\.[A-Za-z0-9]+$/, "").toLowerCase().replace(/[^a-z0-9_-]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 30) || "source", id = base, k = 2;
     if (base === "data") id = base = "source";
     while (entryById(id) || Object.keys(cur.pkg.files).some(function (p) { return p.indexOf("data/" + id + ".") === 0; })) id = base + "_" + k++;
     return id;
   }
-  async function addSource(file, label) {
+  async function addSource(file, label, meta) {
     if (!cur.raw) throw new Error("Load the primary data first; extra sources are joined onto it.");
     var bytes = new Uint8Array(await file.arrayBuffer()), ext = (/\.([A-Za-z0-9]+)$/.exec(file.name) || [0, "csv"])[1].toLowerCase(), id = uniqueId(label || file.name), path = "data/" + id + "." + ext;
-    var e = { id: id, file: path, label: label || file.name, ingest: { types: {} }, join: { on: [], how: "left" } };
+    var e = { id: id, file: path, label: label || file.name, ingest: { types: {} }, join: { on: [], how: "left" } }; Object.assign(e, meta || {});
     cur.pkg.files[path] = bytes; manifest().data.push(e);
     var c;
     try { c = await parseEntry(e); } catch (err) { manifest().data.pop(); delete cur.pkg.files[path]; delete cur.parsed[id]; throw new Error("Could not read " + e.label + ": " + (err.message || err)); }
@@ -143,10 +170,10 @@
     if (ctl.clean) ctl.clean.destroy(); ctl.clean = Cl.render($("clean"), raw, d.cleaning, function (ops) { d.cleaning = ops; touch(); applyClean(); });
   }
 
-  async function setDataFromFile(file, label) {
+  async function setDataFromFile(file, label, meta) {
     var bytes = new Uint8Array(await file.arrayBuffer()), ext = (/\.([A-Za-z0-9]+)$/.exec(file.name) || [0, "csv"])[1].toLowerCase(), first = !dataEntry();
     if (dataEntry()) { delete cur.pkg.files[dataEntry().file]; delete cur.parsed[dataEntry().id]; } var path = "data/data." + ext, mf = manifest();
-    mf.data = [{ id: "data", file: path, label: label || file.name, ingest: { types: {} }, cleaning: [], schema: [] }].concat(mf.data.slice(1));   // extra sources stay joined
+    mf.data = [Object.assign({ id: "data", file: path, label: label || file.name, ingest: { types: {} }, cleaning: [], schema: [] }, meta || {})].concat(mf.data.slice(1));   // extra sources stay joined
     cur.pkg.files[path] = bytes; touch(); renderHeader(); await loadData(); renderHeader();
     if (first || (!grids.analysis || !grids.analysis.getLayout().length)) { mf.layout = []; mf.summary = []; startFromData(); } else refreshPanels(); renderHeader();
   }
@@ -162,8 +189,8 @@
     } catch (e) { if (e && e.name !== "AbortError") toast(e.message, "warn"); }
   }
   (function () {                                                                      // data dropzone: we need the File itself (the app parses via loadData)
-    var dz = $("r-drop"), inp = document.createElement("input"); inp.type = "file"; inp.hidden = true; inp.accept = ".csv,.tsv,.txt,.json,.ndjson,.jsonl"; dz.appendChild(inp); dz.tabIndex = 0; dz.setAttribute("role", "button");
-    function go(f) { if (f) setDataFromFile(f).catch(function (e) { $("r-err").textContent = e.message; }); }
+    var dz = $("r-drop"), inp = document.createElement("input"); inp.type = "file"; inp.hidden = true; inp.accept = ".csv,.tsv,.txt,.json,.ndjson,.jsonl,.sqlite,.sqlite3,.db,.db3,.s3db,.sl3"; dz.appendChild(inp); dz.tabIndex = 0; dz.setAttribute("role", "button");
+    function go(f) { if (f) sqliteFirst(f, dataEntry() && dataEntry().sqlite).then(function (s) { if (s && s.cancelled) return; return s ? setDataFromFile(s.file, s.label, s.meta).then(function () { toast("Loaded " + s.rows.toLocaleString() + " rows from " + s.label, "ok"); }) : setDataFromFile(f); }).catch(function (e) { $("r-err").textContent = e.message; }); }
     function over(e) { e.preventDefault(); dz.classList.add("over"); } function out(e) { e.preventDefault(); dz.classList.remove("over"); }
     dz.addEventListener("dragenter", over); dz.addEventListener("dragover", over); dz.addEventListener("dragleave", out);
     dz.addEventListener("drop", function (e) { out(e); go(e.dataTransfer && e.dataTransfer.files[0]); });
@@ -176,8 +203,8 @@
     } else $("paste-wrap").hidden = true;
   })();
   (function () {                                                                      // "add another source" dropzone + paste box
-    var dz = $("src-drop"), inp = document.createElement("input"), n = 0; inp.type = "file"; inp.hidden = true; inp.accept = ".csv,.tsv,.txt,.json,.ndjson,.jsonl"; dz.appendChild(inp); dz.tabIndex = 0; dz.setAttribute("role", "button");
-    function go(f, label) { if (f) addSource(f, label).catch(function (e) { $("r-err").textContent = e.message; toast(e.message, "warn"); }); }
+    var dz = $("src-drop"), inp = document.createElement("input"), n = 0; inp.type = "file"; inp.hidden = true; inp.accept = ".csv,.tsv,.txt,.json,.ndjson,.jsonl,.sqlite,.sqlite3,.db,.db3,.s3db,.sl3"; dz.appendChild(inp); dz.tabIndex = 0; dz.setAttribute("role", "button");
+    function go(f, label) { if (f) sqliteFirst(f).then(function (s) { if (s && s.cancelled) return; return s ? addSource(s.file, s.label, s.meta) : addSource(f, label); }).catch(function (e) { $("r-err").textContent = e.message; toast(e.message, "warn"); }); }
     function over(e) { e.preventDefault(); dz.classList.add("over"); } function out(e) { e.preventDefault(); dz.classList.remove("over"); }
     dz.addEventListener("dragenter", over); dz.addEventListener("dragover", over); dz.addEventListener("dragleave", out);
     dz.addEventListener("drop", function (e) { out(e); Array.prototype.forEach.call((e.dataTransfer && e.dataTransfer.files) || [], function (f) { go(f); }); });
@@ -210,7 +237,7 @@
   /* ---------- open / close a report ---------- */
   async function openReport(pkg, o) {
     o = o || {}; if (unsub) { unsub(); unsub = null; }
-    V.clear(); cur = { id: o.id || null, pkg: { manifest: Cfg.migrate(pkg.manifest), files: pkg.files || {} }, dirty: !!o.dirty, frame: null, raw: null, parsed: {}, combo: null };
+    V.clear(); cur = { id: o.id || null, pkg: { manifest: Cfg.migrate(pkg.manifest), files: pkg.files || {} }, dirty: !!o.dirty, frame: null, raw: null, parsed: {}, combo: null, dbs: {} };
     showView("report"); renderHeader(); setStatus(); setEdit(o.edit !== false); $("r-save").hidden = MODE === "report"; $("r-back").hidden = MODE === "report"; problemsChip(o.problems || []);
     $("sec-data").open = !(o.collapseData);
     await loadData(); renderHeader();
@@ -256,9 +283,10 @@
       else if (a === "del") { if (window.confirm("Delete '" + r.title + "' from this browser? Exported copies are not affected.")) { await St.remove(r.id); renderHub(); } }
     } catch (e) { if (e && e.name !== "AbortError") toast(e.message, "bad"); }
   }
-  $("hub-new").onclick = function () { openReport({ manifest: Cfg.defaults({ title: "Untitled report", generated: new Date().toISOString() }), files: {} }, { dirty: true, edit: true }); };
+  $("hub-ver").textContent = RH.APP_VERSION;
+  $("hub-new").onclick = function () { openReport({ manifest: Cfg.defaults({ title: "Untitled report", generated: new Date().toISOString(), app: APP }), files: {} }, { dirty: true, edit: true }); };
   $("hub-sample").onclick = function () {
-    var m = Cfg.defaults({ title: "Clinic wait-time analysis (synthetic)", version: "1.0.0", author: "Report Hub sample", generated: new Date().toISOString(), source: "synthetic_clinic.csv (seeded, no real data)" });
+    var m = Cfg.defaults({ title: "Clinic wait-time analysis (synthetic)", version: "1.0.0", author: "Report Hub sample", generated: new Date().toISOString(), source: "synthetic_clinic.csv (seeded, no real data)", app: APP });
     m.data.push({ id: "clinic", file: "data/clinic.csv", ingest: { types: {} }, cleaning: [{ op: "dedupe" }, { op: "dropna", cols: ["wait_min"] }], schema: [] });
     openReport({ manifest: m, files: { "data/clinic.csv": utf8(Sm.csv()) } }, { dirty: true, edit: true });
   };

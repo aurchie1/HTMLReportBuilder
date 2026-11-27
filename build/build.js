@@ -2,7 +2,7 @@
 // Usage: node build.js   (run from ReportHub/build)
 const fs = require("fs"), vm = require("vm"), path = require("path");
 const root = path.join(__dirname, ".."), comp = path.join(root, "components");
-const ORDER = ["rh-core", "rh-math", "rh-config", "rh-worker", "rh-ingest", "rh-paste", "rh-frame", "rh-map", "rh-sources", "rh-profile", "rh-clean", "rh-describe", "rh-chart", "rh-values", "rh-kpi", "rh-narrative", "rh-ui", "rh-grid", "rh-bind", "rh-panels", "rh-calendar", "rh-package", "rh-store", "rh-sample", "rh-export"];
+const ORDER = ["rh-core", "rh-math", "rh-config", "rh-worker", "rh-ingest", "rh-paste", "rh-sqljs", "rh-sqlite", "rh-frame", "rh-map", "rh-sources", "rh-profile", "rh-clean", "rh-describe", "rh-chart", "rh-values", "rh-kpi", "rh-narrative", "rh-ui", "rh-grid", "rh-bind", "rh-panels", "rh-calendar", "rh-package", "rh-store", "rh-sample", "rh-export"];
 const read = p => fs.readFileSync(p, "utf8");
 for (const n of ORDER) vm.runInThisContext(read(path.join(comp, n + ".js")), { filename: n + ".js" });   // same sources the page will run
 const RH = globalThis.RH, E = RH.get("rh-export"), Cfg = RH.get("rh-config"), Ing = RH.get("rh-ingest"), P = RH.get("rh-panels"), Pr = RH.get("rh-profile"), Sm = RH.get("rh-sample"), Pkg = RH.get("rh-package");
@@ -16,7 +16,7 @@ write(path.join(root, "hub.html"), hub);
 (async () => {
   const csv = Buffer.from(Sm.csv()), res = await Ing.load(new File([csv], "clinic.csv"), {}), cols = res.frame.cols.map(c => ({ name: c.name, type: c.type })), st = P.starter(cols);
   const prof = Pr.applyCoerced(Pr.profile(res.frame), res.columns, res.frame.nrows);
-  const m = Cfg.defaults({ title: "Clinic wait-time analysis (synthetic)", version: "1.0.0", author: "Report Hub sample", generated: "2026-11-27T00:00:00.000Z", source: "synthetic_clinic.csv (seeded, no real data)" });
+  const m = Cfg.defaults({ title: "Clinic wait-time analysis (synthetic)", version: "1.0.0", author: "Report Hub sample", generated: "2026-11-27T00:00:00.000Z", source: "synthetic_clinic.csv (seeded, no real data)", app: "Report Hub " + RH.APP_VERSION });
   m.theme = { mode: "auto", tokens: {} };
   m.data.push({ id: "clinic", file: "data/clinic.csv", rows: res.frame.nrows, ingest: { types: {} }, cleaning: [{ op: "dedupe" }, { op: "dropna", cols: ["wait_min"] }], schema: Pr.defaultSchema(prof) });
   m.summary = st.summary; m.layout = st.layout;

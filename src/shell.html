@@ -9,7 +9,7 @@
   </aside>
   <main>
     <section id="v-hub" aria-labelledby="hub-h">
-      <div class="top"><div><p class="eyebrow">Report Hub</p><h1 id="hub-h">Reports</h1><div class="meta" id="hub-meta">stored in this browser (IndexedDB) · export a folder for a durable copy</div></div>
+      <div class="top"><div><p class="eyebrow">Report Hub <span id="hub-ver"></span></p><h1 id="hub-h">Reports</h1><div class="meta" id="hub-meta">stored in this browser (IndexedDB) · export a folder for a durable copy</div></div>
         <div class="row"><button class="btn pri" id="hub-new">New report</button><button class="btn" id="hub-sample">Create sample report</button><button class="btn" id="hub-folder">Import folder…</button><button class="btn" id="hub-files">Import zip / files…</button><input type="file" id="hub-input" multiple hidden><input type="file" id="hub-dirinput" webkitdirectory hidden></div></div>
       <div class="hubdrop" id="hub-drop" tabindex="0" role="button" aria-label="Drop a report folder, zip, or manifest and data files to import">Drop a report folder, <code>.zip</code>, or <code>manifest.json</code> + data files here to import</div>
       <div id="cards" class="cards" aria-live="polite"></div>
@@ -27,14 +27,14 @@
 
       <details class="panel sec" id="sec-data" open><summary><h2>Data ingestion</h2><span class="tag">CSV · TSV · JSON · NDJSON · parsed in a worker</span></summary>
         <div class="banner" id="data-banner" hidden></div>
-        <div class="drop" id="r-drop" aria-label="Load or replace the data file. You can also paste copied cells here with Ctrl+V"><b>Drop a data file</b>, click to browse, or focus here and press Ctrl+V to paste. Replaces the current data<div class="prog" data-rh-progress></div></div>
+        <div class="drop" id="r-drop" aria-label="Load or replace the data file. You can also paste copied cells here with Ctrl+V"><b>Drop a data file</b> (CSV, TSV, JSON or a SQLite .db), click to browse, or focus here and press Ctrl+V to paste. Replaces the current data<div class="prog" data-rh-progress></div></div>
         <details class="how" id="paste-wrap"><summary>Paste from Excel</summary><div id="paste-box" style="margin-top:8px"></div></details>
         <div class="err" id="r-err" role="alert"></div>
         <p class="meta2" id="data-file"></p>
         <div id="src-wrap" hidden>
           <h3>Sources &amp; joins</h3>
           <div id="sources"></div>
-          <div class="drop" id="src-drop" aria-label="Add another data source to join onto the data above. You can also paste copied cells here with Ctrl+V"><b>Add another data source</b> (drop, browse, or Ctrl+V). It is joined onto the table above by matching key columns</div>
+          <div class="drop" id="src-drop" aria-label="Add another data source to join onto the data above. You can also paste copied cells here with Ctrl+V"><b>Add another data source</b> (file or SQLite .db: drop, browse, or Ctrl+V). It is joined onto the table above by matching key columns</div>
           <details class="how" id="src-paste-wrap"><summary>Paste another source from Excel</summary><div id="src-paste" style="margin-top:8px"></div></details>
         </div>
         <h3>Quality summary</h3><div id="quality"></div>

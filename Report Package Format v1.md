@@ -29,7 +29,7 @@ So:
 ```json
 {
   "format": "rh-package", "formatVersion": 1,
-  "meta": { "title": "", "version": "0.1.0", "author": "", "generated": "ISO-8601", "source": "" },
+  "meta": { "title": "", "version": "0.1.0", "author": "", "generated": "ISO-8601", "source": "", "app": "Report Hub 1.0.0" },
   "theme": { "mode": "auto", "tokens": { "--accent": "#2dd4bf" } },
   "components": { "rh-histogram": "1.0.0", "rh-describe": "1.0.0" },
   "data": [ { "id": "clinic", "file": "data/clinic.csv", "mirror": "data/clinic.rhdata.js",
@@ -56,4 +56,5 @@ zip writer | Config JSON | Data CSV | Print/PDF.
 - `data[0]` (the primary dataset) also carries `ingest.types` (user type overrides, applied by re-parsing), `cleaning` (rh-clean recipe), `schema` (name/type/role/include/label), `rows`, `bytes`, `sha256`, `mirror`.
 - Page modes: `report.html` has `<meta name="rh-mode" content="report">` and opens its own manifest (loaded by `<script src="manifest.js">` plus `<script src="data/<id>.rhdata.js">`). `hub.html` has mode `hub`. Both are the same bundle.
 - Standalone export: one HTML file, `<script id="rh-embedded">` carries manifest.js and every data mirror inline.
+- `meta.app` (optional) names the Report Hub release that created or last edited the report; set alongside `meta.generated`.
 - `meta.generated` changes only when the report is edited, so re-exporting an unedited report is byte-identical (verified).

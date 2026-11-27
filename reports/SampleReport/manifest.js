@@ -21,7 +21,9 @@ window.__RH_MANIFEST__ = {
     "rh-paste": "1.0.0",
     "rh-profile": "1.0.0",
     "rh-sample": "1.0.0",
-    "rh-sources": "1.0.0",
+    "rh-sources": "1.1.0",
+    "rh-sqlite": "1.0.0",
+    "rh-sqljs": "1.17.0",
     "rh-store": "1.0.0",
     "rh-ui": "1.0.0",
     "rh-values": "1.0.0",
@@ -140,6 +142,7 @@ window.__RH_MANIFEST__ = {
     }
   ],
   "meta": {
+    "app": "Report Hub 1.0.0",
     "author": "Report Hub sample",
     "generated": "2026-11-27T00:00:00.000Z",
     "source": "synthetic_clinic.csv (seeded, no real data)",
