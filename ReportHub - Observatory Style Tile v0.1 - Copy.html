@@ -1,0 +1,400 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Report Hub | Observatory Style Tile v0.1</title>
+<style>
+/* ===== Observatory tokens: dark default, light via system or manual toggle ===== */
+:root{
+  --bg:#0b0f14; --panel:#121923; --raised:#1a2332; --line:#243044; --line-2:#33425a;
+  --ink:#e6edf5; --muted:#93a3b8; --faint:#5e6e84;
+  --accent:#2dd4bf; --accent-ink:#04201c; --accent-soft:rgba(45,212,191,.14);
+  --ok:#34d399; --warn:#fbbf24; --bad:#f87171; --info:#60a5fa;
+  --grid:rgba(147,163,184,.14);
+  /* Okabe-Ito colorblind-safe series */
+  --s1:#56b4e9; --s2:#e69f00; --s3:#009e73; --s4:#f0e442; --s5:#0072b2; --s6:#d55e00; --s7:#cc79a7;
+  --radius:12px; --mono:ui-monospace,"Cascadia Mono","SF Mono",Consolas,monospace;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  color-scheme:dark;
+}
+@media (prefers-color-scheme:light){
+  :root:not([data-theme="dark"]){
+    --bg:#f4f6f9; --panel:#ffffff; --raised:#eef2f7; --line:#dbe2ec; --line-2:#c2cddb;
+    --ink:#101823; --muted:#4f6076; --faint:#8493a8;
+    --accent:#0f766e; --accent-ink:#ffffff; --accent-soft:rgba(15,118,110,.10);
+    --ok:#047857; --warn:#b45309; --bad:#b91c1c; --info:#1d4ed8; --grid:rgba(16,24,35,.10);
+    color-scheme:light;
+  }
+}
+:root[data-theme="light"]{
+  --bg:#f4f6f9; --panel:#ffffff; --raised:#eef2f7; --line:#dbe2ec; --line-2:#c2cddb;
+  --ink:#101823; --muted:#4f6076; --faint:#8493a8;
+  --accent:#0f766e; --accent-ink:#ffffff; --accent-soft:rgba(15,118,110,.10);
+  --ok:#047857; --warn:#b45309; --bad:#b91c1c; --info:#1d4ed8; --grid:rgba(16,24,35,.10);
+  color-scheme:light;
+}
+*{box-sizing:border-box} [hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--sans)}
+.num,.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* ===== Shell: left rail + fluid 12-col grid ===== */
+.shell{display:grid;grid-template-columns:232px 1fr;min-height:100vh}
+.rail{position:sticky;top:0;height:100vh;padding:20px 14px;border-right:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;gap:18px}
+.logo{display:flex;gap:10px;align-items:center;font-weight:700;letter-spacing:-.01em}
+.logo i{width:30px;height:30px;border-radius:8px;background:var(--accent);display:grid;place-items:center;color:var(--accent-ink);font-style:normal;font-family:var(--mono);font-size:13px}
+.logo small{display:block;color:var(--muted);font-weight:500;font-size:11px;font-family:var(--mono)}
+.nav{display:flex;flex-direction:column;gap:2px}
+.nav a{padding:8px 10px;border-radius:8px;color:var(--muted);text-decoration:none;font-size:14px;display:flex;justify-content:space-between}
+.nav a:hover{background:var(--raised);color:var(--ink)}
+.nav a.on{background:var(--accent-soft);color:var(--accent)}
+.nav a span{font-family:var(--mono);font-size:11px;color:var(--faint)}
+.rail-foot{margin-top:auto;display:flex;flex-direction:column;gap:8px}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid var(--line);border-radius:9px;overflow:hidden}
+.seg button{background:none;border:0;color:var(--muted);padding:7px 0;cursor:pointer;font:inherit;font-size:12px}
+.seg button[aria-pressed="true"]{background:var(--accent-soft);color:var(--accent);font-weight:700}
+main{padding:28px clamp(16px,3vw,40px) 64px;min-width:0}
+.top{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:flex-end;margin-bottom:22px}
+.eyebrow{font:600 11px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--accent);margin:0 0 6px}
+h1{margin:0;font-size:clamp(1.4rem,2.6vw,2rem);letter-spacing:-.02em;line-height:1.15}
+.meta{color:var(--muted);font:12px var(--mono);margin-top:6px}
+.grid{display:grid;grid-template-columns:repeat(12,1fr);gap:16px}
+.panel{grid-column:span 12;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:18px;container-type:inline-size;min-width:0}
+.s3{grid-column:span 3}.s4{grid-column:span 4}.s5{grid-column:span 5}.s6{grid-column:span 6}.s7{grid-column:span 7}.s8{grid-column:span 8}
+.ph{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}
+.ph h2{margin:0;font-size:14px;font-weight:700;letter-spacing:.01em}
+.ph .tag{font:11px var(--mono);color:var(--faint)}
+.sub{color:var(--muted);font-size:13px;margin:0 0 12px}
+
+/* ===== KPI ===== */
+.kpi .lbl{font-size:12px;color:var(--muted)}
+.kpi .val{font:600 clamp(1.5rem,3vw,2rem)/1.1 var(--mono);margin:6px 0 4px;letter-spacing:-.02em}
+.kpi .delta{font:12px var(--mono)} .up{color:var(--ok)} .dn{color:var(--bad)}
+.spark{width:100%;height:34px;margin-top:6px}
+
+/* ===== Chips, buttons ===== */
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font:11.5px var(--mono);padding:3px 8px;border-radius:999px;border:1px solid var(--line-2);color:var(--muted);background:var(--raised);white-space:nowrap}
+.chip.ok{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 40%,transparent)}
+.chip.warn{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 45%,transparent)}
+.chip.bad{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 45%,transparent)}
+.btn{font:600 13px var(--sans);padding:8px 14px;border-radius:9px;border:1px solid var(--line-2);background:var(--raised);color:var(--ink);cursor:pointer}
+.btn:hover{border-color:var(--accent)}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.pri:hover{filter:brightness(1.08)}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+
+/* ===== Ingestion ===== */
+.drop{border:1.5px dashed var(--line-2);border-radius:10px;padding:22px;text-align:center;color:var(--muted);background:var(--raised)}
+.drop:hover,.drop.over{border-color:var(--accent);background:var(--accent-soft)}
+.drop b{color:var(--ink)}
+.steps{display:flex;gap:6px;margin:0 0 14px;padding:0;list-style:none;font:12px var(--mono);flex-wrap:wrap}
+.steps li{padding:4px 10px;border-radius:6px;background:var(--raised);color:var(--faint)}
+.steps li.done{color:var(--ok)} .steps li.cur{background:var(--accent-soft);color:var(--accent)}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{padding:7px 10px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+th{font:600 11px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);position:sticky;top:0;background:var(--panel)}
+td.n,th.n{text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums}
+tbody tr:hover{background:var(--raised)}
+.scroll{overflow:auto;max-width:100%}
+.bar{height:6px;border-radius:3px;background:var(--raised);overflow:hidden;min-width:70px}
+.bar i{display:block;height:100%;background:var(--accent)}
+.type{font:11px var(--mono);padding:2px 6px;border-radius:5px;background:var(--raised);border:1px solid var(--line)}
+
+/* ===== Charts (SVG, themed by CSS) ===== */
+svg.chart{width:100%;height:auto;display:block;overflow:visible}
+.chart text{fill:var(--muted);font:11px var(--mono)}
+.chart .gl{stroke:var(--grid)} .chart .ax{stroke:var(--line-2)}
+.legend{display:flex;gap:14px;flex-wrap:wrap;margin-top:8px;font-size:12px;color:var(--muted)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+.tip{position:fixed;pointer-events:none;background:var(--raised);border:1px solid var(--line-2);padding:6px 9px;border-radius:7px;font:12px var(--mono);z-index:9;box-shadow:0 6px 20px rgba(0,0,0,.35)}
+.swatches{display:grid;grid-template-columns:repeat(auto-fit,minmax(86px,1fr));gap:8px}
+.sw{border:1px solid var(--line);border-radius:9px;overflow:hidden;font:11px var(--mono);color:var(--muted)}
+.sw i{display:block;height:38px}.sw span{display:block;padding:5px 7px}
+.narr{border-left:3px solid var(--accent);padding:4px 0 4px 14px;color:var(--ink)}
+.narr [data-live]{font-family:var(--mono);color:var(--accent);background:var(--accent-soft);padding:0 5px;border-radius:4px}
+details.how{margin-top:12px;border:1px solid var(--line);border-radius:9px;padding:8px 12px;background:var(--raised);font-size:13px;color:var(--muted)}
+details.how summary{cursor:pointer;color:var(--ink);font-weight:600}
+.comp{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px}
+.comp div{padding:9px 11px;border:1px solid var(--line);border-radius:9px;background:var(--raised);font:12px var(--mono)}
+.comp small{display:block;color:var(--faint);font-family:var(--sans);margin-top:2px}
+
+/* ===== Responsive: rail -> top bar; container queries for panels ===== */
+@media (max-width:980px){
+  .shell{grid-template-columns:1fr}
+  .rail{position:static;height:auto;flex-direction:row;flex-wrap:wrap;align-items:center;border-right:0;border-bottom:1px solid var(--line)}
+  .nav{flex-direction:row;flex-wrap:wrap}.rail-foot{margin:0 0 0 auto}
+  .s3{grid-column:span 6}.s4,.s5,.s6,.s7,.s8{grid-column:span 12}
+}
+@media (max-width:520px){.s3{grid-column:span 12}}
+@container (max-width:420px){.hide-narrow{display:none}}
+
+/* ===== Print: always light, no chrome ===== */
+@media print{
+  :root,:root[data-theme]{--bg:#fff;--panel:#fff;--raised:#f3f4f6;--line:#d1d5db;--line-2:#9ca3af;--ink:#000;--muted:#374151;--faint:#6b7280;--accent:#0f766e;--grid:rgba(0,0,0,.12)}
+  .rail,.btn,.drop{display:none!important}.shell{display:block}.panel{break-inside:avoid}
+}
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <div class="logo"><i>RH</i><div>Report Hub<small>observatory v0.1</small></div></div>
+    <nav class="nav" aria-label="Report sections">
+      <a class="on" href="#summary">Summary <span>01</span></a>
+      <a href="#ingest">Data ingestion <span>02</span></a>
+      <a href="#stats">Statistics <span>03</span></a>
+      <a href="#viz">Visualization <span>04</span></a>
+      <a href="#kit">Component kit <span>05</span></a>
+    </nav>
+    <div class="rail-foot">
+      <div class="chip ok">offline &middot; 0 network</div>
+      <div class="seg" role="group" aria-label="Theme">
+        <button data-t="auto" aria-pressed="true">Auto</button>
+        <button data-t="light" aria-pressed="false">Light</button>
+        <button data-t="dark" aria-pressed="false">Dark</button>
+      </div>
+      <button class="btn" onclick="window.print()">Print / PDF</button>
+    </div>
+  </aside>
+
+  <main>
+    <div class="top">
+      <div>
+        <p class="eyebrow">Sample report &middot; style tile</p>
+        <h1>Clinic Wait-Time Analysis (synthetic data)</h1>
+        <div class="meta">v0.1 &middot; author: you &middot; generated <span id="gen"></span> &middot; source: synthetic.csv (n=1,200)</div>
+      </div>
+      <div class="row"><button class="btn">Export HTML</button><button class="btn">Config JSON</button><button class="btn pri">Data CSV</button></div>
+    </div>
+
+    <div class="grid">
+      <!-- KPI row -->
+      <section class="panel s3 kpi" id="summary"><div class="lbl">Median wait (min)</div><div class="val" id="k1">–</div><div class="delta up">▼ 4.2 vs prior</div><svg class="spark" id="sp1"></svg></section>
+      <section class="panel s3 kpi"><div class="lbl">Mean wait (95% CI)</div><div class="val" id="k2">–</div><div class="delta" id="k2d">–</div><svg class="spark" id="sp2"></svg></section>
+      <section class="panel s3 kpi"><div class="lbl">Rows analysed</div><div class="val" id="k3">–</div><div class="delta">3.1% dropped (listwise)</div><svg class="spark" id="sp3"></svg></section>
+      <section class="panel s3 kpi"><div class="lbl">Data quality</div><div class="val">94<span style="font-size:.5em;color:var(--muted)">/100</span></div><div class="delta" style="color:var(--warn)">2 columns flagged</div><svg class="spark" id="sp4"></svg></section>
+
+      <!-- Narrative -->
+      <section class="panel s12" style="grid-column:span 12">
+        <div class="ph"><h2>Key findings <span class="tag">editable &middot; live-bound</span></h2><button class="btn">Edit</button></div>
+        <div class="narr" contenteditable="true" spellcheck="false">
+          Median wait was <span data-live id="n1">–</span> minutes with strong right skew (skew = <span data-live id="n2">–</span>).
+          Because the data are not normal, comparisons use rank-based tests; waits rise with appointment volume
+          (Spearman &rho; = <span data-live id="n3">–</span>).
+        </div>
+        <div class="chips" style="margin-top:12px">
+          <span class="chip">n=1,200</span><span class="chip warn">Shapiro–Wilk p&lt;0.001 → non-parametric</span>
+          <span class="chip">3.1% missing · listwise</span><span class="chip bad">17 outliers (IQR×1.5)</span><span class="chip ok">n≥30 per group</span>
+        </div>
+      </section>
+
+      <!-- Ingestion -->
+      <section class="panel s5" id="ingest">
+        <div class="ph"><h2>Data ingestion</h2><span class="tag">CSV · TSV · JSON · XLSX</span></div>
+        <ol class="steps"><li class="done">1 Load</li><li class="done">2 Detect types</li><li class="cur">3 Schema</li><li>4 Clean</li><li>5 Commit</li></ol>
+        <div class="drop" id="drop"><b>Drop a file here</b> or click to browse<br><small>Parsed in a Web Worker · streamed in chunks · practical limit ≈ 1–2M rows</small></div>
+        <details class="how" open><summary>How this is computed</summary>Types are inferred from a 5,000-row sample: a column is numeric if ≥ 98% of non-empty cells parse as numbers. Override any type in the schema editor.</details>
+      </section>
+      <section class="panel s7">
+        <div class="ph"><h2>Schema &amp; quality</h2><span class="tag">editable</span></div>
+        <div class="scroll"><table>
+          <thead><tr><th>Column</th><th>Type</th><th class="n">Missing</th><th class="n hide-narrow">Unique</th><th>Completeness</th></tr></thead>
+          <tbody>
+            <tr><td>wait_min</td><td><span class="type">float</span></td><td class="n">37</td><td class="n hide-narrow">412</td><td><div class="bar"><i style="width:96.9%"></i></div></td></tr>
+            <tr><td>appt_volume</td><td><span class="type">int</span></td><td class="n">0</td><td class="n hide-narrow">58</td><td><div class="bar"><i style="width:100%"></i></div></td></tr>
+            <tr><td>clinic</td><td><span class="type">category</span></td><td class="n">0</td><td class="n hide-narrow">3</td><td><div class="bar"><i style="width:100%"></i></div></td></tr>
+            <tr><td>visit_date</td><td><span class="type">datetime</span></td><td class="n">1</td><td class="n hide-narrow">364</td><td><div class="bar"><i style="width:99.9%"></i></div></td></tr>
+            <tr><td>notes</td><td><span class="type">text</span></td><td class="n" style="color:var(--warn)">611</td><td class="n hide-narrow">589</td><td><div class="bar"><i style="width:49%;background:var(--warn)"></i></div></td></tr>
+          </tbody></table></div>
+      </section>
+
+      <!-- Stats -->
+      <section class="panel s6" id="stats">
+        <div class="ph"><h2>Summary statistics</h2><span class="tag">by clinic</span></div>
+        <div class="scroll"><table>
+          <thead><tr><th>Group</th><th class="n">n</th><th class="n">Mean</th><th class="n">Median</th><th class="n">SD</th><th class="n">95% CI (mean)</th></tr></thead>
+          <tbody id="stbody"></tbody></table></div>
+        <div class="chips" style="margin-top:12px"><span class="chip">CI: Student t</span><span class="chip">SD: n−1</span><span class="chip warn">Kruskal–Wallis H=18.4, p&lt;0.001, ε²=0.014</span></div>
+        <details class="how"><summary>How this is computed / check it in Excel</summary>Mean =AVERAGE(), SD =STDEV.S(), CI = mean ± T.INV.2T(0.05,n−1)·SD/√n. Verified against SciPy to 1e-9.</details>
+      </section>
+
+      <!-- Charts -->
+      <section class="panel s6" id="viz">
+        <div class="ph"><h2>Distribution: wait_min</h2><span class="tag">histogram · Freedman–Diaconis bins</span></div>
+        <svg class="chart" id="hist" viewBox="0 0 560 300" role="img" aria-label="Histogram of wait time"></svg>
+        <div class="legend"><span><i style="background:var(--s1)"></i>Count</span><span><i style="background:var(--s2)"></i>Median</span><span><i style="background:var(--s6)"></i>Mean</span></div>
+      </section>
+      <section class="panel s7">
+        <div class="ph"><h2>wait_min vs appt_volume</h2><span class="tag">scatter · OLS fit · n=1,200 → 600 shown</span></div>
+        <svg class="chart" id="sc" viewBox="0 0 640 320" role="img" aria-label="Scatter plot"></svg>
+        <div class="legend" id="sclg"></div>
+      </section>
+      <section class="panel s5">
+        <div class="ph"><h2>Daily mean wait</h2><span class="tag">line · 7-day rolling</span></div>
+        <svg class="chart" id="ln" viewBox="0 0 440 320" role="img" aria-label="Line chart"></svg>
+        <div class="legend"><span><i style="background:var(--s1);opacity:.5"></i>Daily</span><span><i style="background:var(--s2)"></i>7-day mean</span></div>
+      </section>
+
+      <!-- Palette & kit -->
+      <section class="panel s6" id="kit">
+        <div class="ph"><h2>Palette</h2><span class="tag">Okabe–Ito series · colorblind-safe</span></div>
+        <div class="swatches" id="sws"></div>
+      </section>
+      <section class="panel s6">
+        <div class="ph"><h2>Component kit in this tile</h2><span class="tag">registry preview</span></div>
+        <div class="comp">
+          <div>rh-kpi<small>live KPI + sparkline</small></div><div>rh-narrative<small>bound text</small></div>
+          <div>rh-ingest<small>dropzone + steps</small></div><div>rh-profile<small>schema &amp; quality</small></div>
+          <div>rh-describe<small>stats table</small></div><div>rh-assume<small>assumption chips</small></div>
+          <div>rh-histogram<small>SVG</small></div><div>rh-scatter<small>SVG, downsampled</small></div>
+          <div>rh-line<small>rolling mean</small></div><div>rh-ui<small>theme · buttons</small></div>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+<div class="tip" id="tip" hidden></div>
+
+<script>
+/* Style tile only: synthetic data, no network, no dependencies. */
+(function(){
+  "use strict";
+  // ----- theme toggle (auto follows system; manual choice persisted) -----
+  var root=document.documentElement, btns=document.querySelectorAll(".seg button");
+  function setTheme(t,save){
+    if(t==="auto") root.removeAttribute("data-theme"); else root.setAttribute("data-theme",t);
+    btns.forEach(function(b){b.setAttribute("aria-pressed",b.dataset.t===t)});
+    if(save){try{localStorage.setItem("rh-theme",t)}catch(e){}}
+  }
+  btns.forEach(function(b){b.onclick=function(){setTheme(b.dataset.t,true)}});
+  try{setTheme(localStorage.getItem("rh-theme")||"auto")}catch(e){}
+  document.getElementById("gen").textContent=new Date().toISOString().slice(0,10);
+
+  // ----- seeded RNG + synthetic data -----
+  var s=42; function rnd(){s=(s*1664525+1013904223)>>>0;return s/4294967296}
+  function norm(){var u=1-rnd(),v=rnd();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v)}
+  var N=1200, vol=[], wait=[], clinic=[], day=[];
+  for(var i=0;i<N;i++){
+    var v=Math.round(20+rnd()*60), c=i%3, d=i%120;
+    var w=Math.exp(2.4+0.012*v+0.15*c+0.45*norm());
+    vol.push(v); wait.push(w); clinic.push(c); day.push(d);
+  }
+  var names=["Clinic A","Clinic B","Clinic C"];
+  // ----- stats helpers -----
+  function mean(a){return a.reduce(function(x,y){return x+y},0)/a.length}
+  function sd(a){var m=mean(a);return Math.sqrt(a.reduce(function(x,y){return x+(y-m)*(y-m)},0)/(a.length-1))}
+  function q(a,p){var b=a.slice().sort(function(x,y){return x-y}),h=(b.length-1)*p,l=Math.floor(h);return b[l]+(h-l)*((b[Math.min(l+1,b.length-1)])-b[l])}
+  function skew(a){var m=mean(a),n=a.length,s2=sd(a);return a.reduce(function(x,y){return x+Math.pow((y-m)/s2,3)},0)*n/((n-1)*(n-2))}
+  function rank(a){var idx=a.map(function(v,i){return[v,i]}).sort(function(x,y){return x[0]-y[0]}),r=new Array(a.length);idx.forEach(function(p,k){r[p[1]]=k+1});return r}
+  function corr(x,y){var mx=mean(x),my=mean(y),a=0,b=0,c=0;for(var i=0;i<x.length;i++){a+=(x[i]-mx)*(y[i]-my);b+=(x[i]-mx)*(x[i]-mx);c+=(y[i]-my)*(y[i]-my)}return a/Math.sqrt(b*c)}
+  function f1(x){return x.toFixed(1)}
+  var med=q(wait,.5), mu=mean(wait), se=sd(wait)/Math.sqrt(N), rho=corr(rank(vol),rank(wait));
+  document.getElementById("k1").textContent=f1(med);
+  document.getElementById("k2").textContent=f1(mu);
+  document.getElementById("k2d").textContent="["+f1(mu-1.96*se)+", "+f1(mu+1.96*se)+"]";
+  document.getElementById("k3").textContent="1,163";
+  document.getElementById("n1").textContent=f1(med);
+  document.getElementById("n2").textContent=skew(wait).toFixed(2);
+  document.getElementById("n3").textContent=rho.toFixed(2);
+
+  // table by group (t critical approximated 1.96; tile only)
+  var tb=document.getElementById("stbody");
+  for(var g=0;g<3;g++){
+    var a=wait.filter(function(_,i){return clinic[i]===g}), m=mean(a), e=1.96*sd(a)/Math.sqrt(a.length);
+    tb.insertAdjacentHTML("beforeend","<tr><td>"+names[g]+"</td><td class='n'>"+a.length+"</td><td class='n'>"+f1(m)+"</td><td class='n'>"+f1(q(a,.5))+"</td><td class='n'>"+f1(sd(a))+"</td><td class='n'>["+f1(m-e)+", "+f1(m+e)+"]</td></tr>");
+  }
+
+  // ----- SVG helpers -----
+  var NS="http://www.w3.org/2000/svg";
+  function el(tag,attrs,parent){var e=document.createElementNS(NS,tag);for(var k in attrs)e.setAttribute(k,attrs[k]);if(parent)parent.appendChild(e);return e}
+  function txt(p,x,y,t,anchor){var e=el("text",{x:x,y:y,"text-anchor":anchor||"middle"},p);e.textContent=t;return e}
+  function lin(d0,d1,r0,r1){return function(v){return r0+(v-d0)/(d1-d0)*(r1-r0)}}
+  function frame(svg,W,H,m,xs,ys,xl,yl,xt,yt){
+    var i,t;
+    ys.ticks.forEach(function(v){var y=ys.f(v);el("line",{x1:m.l,x2:W-m.r,y1:y,y2:y,class:"gl"},svg);txt(svg,m.l-8,y+4,v,"end")});
+    xs.ticks.forEach(function(v){txt(svg,xs.f(v),H-m.b+16,v)});
+    el("line",{x1:m.l,x2:W-m.r,y1:H-m.b,y2:H-m.b,class:"ax"},svg);
+    txt(svg,(m.l+W-m.r)/2,H-4,xl);
+    var yt2=txt(svg,12,(m.t+H-m.b)/2,yl);yt2.setAttribute("transform","rotate(-90 12 "+(m.t+H-m.b)/2+")");
+  }
+  var tip=document.getElementById("tip");
+  function tipOn(e,t){tip.hidden=false;tip.textContent=t;tip.style.left=(e.clientX+12)+"px";tip.style.top=(e.clientY+12)+"px"}
+  function tipOff(){tip.hidden=true}
+
+  // ----- histogram -----
+  (function(){
+    var svg=document.getElementById("hist"),W=560,H=300,m={l:46,r:12,t:12,b:40};
+    var cut=q(wait,.99), d=wait.filter(function(v){return v<=cut});
+    var iqr=q(d,.75)-q(d,.25), bw=2*iqr/Math.cbrt(d.length), mx=Math.max.apply(null,d);
+    var nb=Math.ceil(mx/bw), bins=new Array(nb).fill(0);
+    d.forEach(function(v){bins[Math.min(nb-1,Math.floor(v/bw))]++});
+    var ymax=Math.max.apply(null,bins), xf=lin(0,nb*bw,m.l,W-m.r), yf=lin(0,ymax,H-m.b,m.t);
+    var yt=[0,.25,.5,.75,1].map(function(p){return Math.round(p*ymax)}), xt=[];
+    for(var v=0;v<=nb*bw;v+=10)xt.push(v);
+    frame(svg,W,H,m,{f:xf,ticks:xt},{f:yf,ticks:yt},"wait_min (minutes)","count");
+    bins.forEach(function(c,i){
+      var r=el("rect",{x:xf(i*bw)+1,y:yf(c),width:Math.max(1,xf((i+1)*bw)-xf(i*bw)-2),height:H-m.b-yf(c),fill:"var(--s1)",rx:2,opacity:.9},svg);
+      r.onmousemove=function(e){tipOn(e,"["+f1(i*bw)+", "+f1((i+1)*bw)+") · n="+c)};r.onmouseleave=tipOff;
+    });
+    [[med,"var(--s2)","median"],[mu,"var(--s6)","mean"]].forEach(function(o,k){
+      el("line",{x1:xf(o[0]),x2:xf(o[0]),y1:m.t,y2:H-m.b,stroke:o[1],"stroke-width":2,"stroke-dasharray":k?"5 4":"0"},svg);
+    });
+  })();
+
+  // ----- scatter -----
+  (function(){
+    var svg=document.getElementById("sc"),W=640,H=320,m={l:46,r:12,t:12,b:40};
+    var cap=q(wait,.99), xf=lin(15,85,m.l,W-m.r), yf=lin(0,cap,H-m.b,m.t);
+    frame(svg,W,H,m,{f:xf,ticks:[20,30,40,50,60,70,80]},{f:yf,ticks:[0,10,20,30,40,50].filter(function(v){return v<=cap})},"appt_volume (visits/day)","wait_min");
+    var cols=["var(--s1)","var(--s2)","var(--s3)"];
+    for(var i=0;i<N;i+=2){ if(wait[i]>cap)continue;
+      var c=el("circle",{cx:xf(vol[i]),cy:yf(wait[i]),r:3,fill:cols[clinic[i]],opacity:.55},svg);
+      (function(i){c.onmousemove=function(e){tipOn(e,names[clinic[i]]+" · vol "+vol[i]+" · wait "+f1(wait[i]))};c.onmouseleave=tipOff})(i);
+    }
+    var mx=mean(vol),my=mean(wait),b=0,a=0;for(var j=0;j<N;j++){b+=(vol[j]-mx)*(wait[j]-my);a+=(vol[j]-mx)*(vol[j]-mx)}b/=a;var i0=my-b*mx;
+    el("line",{x1:xf(20),y1:yf(i0+b*20),x2:xf(80),y2:yf(i0+b*80),stroke:"var(--ink)","stroke-width":2,"stroke-dasharray":"6 4"},svg);
+    document.getElementById("sclg").innerHTML=names.map(function(n,k){return "<span><i style='background:"+cols[k]+"'></i>"+n+"</span>"}).join("")+"<span><i style='background:var(--ink)'></i>OLS slope "+b.toFixed(2)+" min/visit</span><span class='chip'>Spearman ρ="+rho.toFixed(2)+"</span>";
+  })();
+
+  // ----- line -----
+  (function(){
+    var svg=document.getElementById("ln"),W=440,H=320,m={l:46,r:12,t:12,b:40};
+    var dm=[];for(var d=0;d<120;d++){var a=wait.filter(function(_,i){return day[i]===d});dm.push(mean(a))}
+    var roll=dm.map(function(_,i){var s=dm.slice(Math.max(0,i-6),i+1);return mean(s)});
+    var lo=Math.floor(Math.min.apply(null,dm)/5)*5, hi=Math.ceil(Math.max.apply(null,dm)/5)*5;
+    var xf=lin(0,119,m.l,W-m.r), yf=lin(lo,hi,H-m.b,m.t), yt=[];for(var v=lo;v<=hi;v+=5)yt.push(v);
+    frame(svg,W,H,m,{f:xf,ticks:[0,30,60,90,119]},{f:yf,ticks:yt},"day index","mean wait (min)");
+    function path(a){return a.map(function(v,i){return(i?"L":"M")+xf(i).toFixed(1)+" "+yf(v).toFixed(1)}).join("")}
+    el("path",{d:path(dm),fill:"none",stroke:"var(--s1)","stroke-width":1.4,opacity:.5},svg);
+    el("path",{d:path(roll),fill:"none",stroke:"var(--s2)","stroke-width":2.5},svg);
+    // crosshair
+    var cl=el("line",{y1:m.t,y2:H-m.b,stroke:"var(--faint)",opacity:0},svg), ov=el("rect",{x:m.l,y:m.t,width:W-m.l-m.r,height:H-m.t-m.b,fill:"transparent"},svg);
+    ov.onmousemove=function(e){var r=svg.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*W,i=Math.max(0,Math.min(119,Math.round((x-m.l)/(W-m.l-m.r)*119)));
+      cl.setAttribute("x1",xf(i));cl.setAttribute("x2",xf(i));cl.setAttribute("opacity",1);tipOn(e,"day "+i+" · "+f1(dm[i])+" · 7d "+f1(roll[i]))};
+    ov.onmouseleave=function(){cl.setAttribute("opacity",0);tipOff()};
+  })();
+
+  // ----- sparklines -----
+  [["sp1","var(--s1)"],["sp2","var(--s2)"],["sp3","var(--s3)"],["sp4","var(--s7)"]].forEach(function(o,k){
+    var svg=document.getElementById(o[0]);svg.setAttribute("viewBox","0 0 100 34");svg.setAttribute("preserveAspectRatio","none");
+    var p="",v=0;for(var i=0;i<30;i++){v+=norm()*3;p+=(i?"L":"M")+(i*100/29).toFixed(1)+" "+(17-v*.6+(k*0)).toFixed(1)}
+    el("path",{d:p,fill:"none",stroke:o[1],"stroke-width":1.8,"vector-effect":"non-scaling-stroke"},svg);
+  });
+
+  // ----- palette -----
+  var sw=[["ink","--bg"],["panel","--panel"],["raised","--raised"],["accent","--accent"],["s1","--s1"],["s2","--s2"],["s3","--s3"],["s4","--s4"],["s5","--s5"],["s6","--s6"],["s7","--s7"],["ok","--ok"],["warn","--warn"],["bad","--bad"]];
+  document.getElementById("sws").innerHTML=sw.map(function(x){return "<div class='sw'><i style='background:var("+x[1]+")'></i><span>"+x[0]+"<br>"+x[1]+"</span></div>"}).join("");
+
+  // dropzone visual feedback only
+  var dz=document.getElementById("drop");
+  ["dragenter","dragover"].forEach(function(t){dz.addEventListener(t,function(e){e.preventDefault();dz.classList.add("over")})});
+  ["dragleave","drop"].forEach(function(t){dz.addEventListener(t,function(e){e.preventDefault();dz.classList.remove("over")})});
+  // rail highlight
+  document.querySelectorAll(".nav a").forEach(function(a){a.onclick=function(){document.querySelectorAll(".nav a").forEach(function(x){x.classList.remove("on")});a.classList.add("on")}});
+})();
+</script>
+</body>
+</html>

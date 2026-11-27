@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark light">
+<title>Report Hub | M2 data ingestion demo</title>
+<style>
+:root{--bg:#0b0f14;--panel:#121923;--raised:#1a2332;--line:#243044;--line-2:#33425a;--ink:#e6edf5;--muted:#93a3b8;--faint:#5e6e84;--accent:#2dd4bf;--accent-ink:#04201c;--accent-soft:rgba(45,212,191,.14);--ok:#34d399;--warn:#fbbf24;--bad:#f87171;--info:#60a5fa;--mono:ui-monospace,"Cascadia Mono",Consolas,monospace;--sans:system-ui,-apple-system,"Segoe UI",sans-serif;color-scheme:dark}
+@media(prefers-color-scheme:light){:root:not([data-theme=dark]){--bg:#f4f6f9;--panel:#fff;--raised:#eef2f7;--line:#dbe2ec;--line-2:#c2cddb;--ink:#101823;--muted:#4f6076;--faint:#8493a8;--accent:#0f766e;--accent-ink:#fff;--accent-soft:rgba(15,118,110,.1);--ok:#047857;--warn:#b45309;--bad:#b91c1c;color-scheme:light}}
+:root[data-theme=light]{--bg:#f4f6f9;--panel:#fff;--raised:#eef2f7;--line:#dbe2ec;--line-2:#c2cddb;--ink:#101823;--muted:#4f6076;--faint:#8493a8;--accent:#0f766e;--accent-ink:#fff;--accent-soft:rgba(15,118,110,.1);--ok:#047857;--warn:#b45309;--bad:#b91c1c;color-scheme:light}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--sans)}main{max-width:1180px;margin:0 auto;padding:24px clamp(16px,3vw,32px) 64px}
+h1{margin:0 0 4px;font-size:1.6rem;letter-spacing:-.02em}.eyebrow{font:600 11px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--accent);margin:0 0 6px}.meta{color:var(--muted);font:12px var(--mono)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px;margin-top:16px;min-width:0}.ph{display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:12px}.ph h2{margin:0;font-size:14px}.tag{font:11px var(--mono);color:var(--faint)}
+.drop{position:relative;border:1.5px dashed var(--line-2);border-radius:10px;padding:26px;text-align:center;color:var(--muted);background:var(--raised);cursor:pointer;overflow:hidden}.drop:hover,.drop.over,.drop:focus-visible{border-color:var(--accent);background:var(--accent-soft);outline:none}.drop b{color:var(--ink)}
+.drop .prog{position:absolute;left:0;bottom:0;height:3px;width:0;background:var(--accent)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}.chip{font:11.5px var(--mono);padding:3px 8px;border-radius:999px;border:1px solid var(--line-2);color:var(--muted);background:var(--raised)}.chip.ok{color:var(--ok)}.chip.warn{color:var(--warn)}.chip.bad{color:var(--bad)}
+.scroll{overflow:auto;max-width:100%;max-height:420px}table{border-collapse:collapse;width:100%;font-size:13px}th,td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}th{font:600 11px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);position:sticky;top:0;background:var(--panel)}td.n,th.n{text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums}
+.mono{font-family:var(--mono)}select,input:not([type=checkbox]){background:var(--raised);color:var(--ink);border:1px solid var(--line-2);border-radius:6px;padding:3px 6px;font:12px var(--mono)}.bar{height:6px;border-radius:3px;background:var(--raised);min-width:70px;overflow:hidden}.bar i{display:block;height:100%;background:var(--accent)}
+.btn{font:600 13px var(--sans);padding:8px 14px;border-radius:9px;border:1px solid var(--line-2);background:var(--raised);color:var(--ink);cursor:pointer}.btn:hover{border-color:var(--accent)}
+details.how{margin-top:12px;border:1px solid var(--line);border-radius:9px;padding:8px 12px;background:var(--raised);font-size:13px;color:var(--muted)}details.how summary{cursor:pointer;color:var(--ink);font-weight:600}
+.err{color:var(--bad);font-family:var(--mono);font-size:13px;margin-top:10px}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+</style></head><body><main>
+<p class="eyebrow">Milestone 2 &middot; demo</p><h1>Data ingestion &amp; profiling</h1>
+<div class="meta">rh-ingest + rh-frame + rh-profile &middot; parsed in a Web Worker &middot; nothing leaves this page</div>
+<section class="panel"><div class="ph"><h2>1 &middot; Load a file</h2><span class="tag">CSV &middot; TSV &middot; JSON &middot; NDJSON</span></div>
+<div class="drop" id="drop"><b>Drop a file here</b> or click to browse<br><small>Streamed in chunks &middot; typed columns &middot; practical limit about 1&ndash;2M rows</small><div class="prog" data-rh-progress></div></div>
+<div class="err" id="err" role="alert"></div></section>
+<section class="panel" id="p2" hidden><div class="ph"><h2>2 &middot; Quality summary</h2><span class="tag" id="load-meta"></span></div><div id="quality"></div></section>
+<section class="panel" id="p3" hidden><div class="ph"><h2>3 &middot; Schema editor</h2><span class="tag">type change re-parses the file</span></div><div id="schema"></div>
+<details class="how"><summary>How types are inferred</summary>First 5,000 non-missing values per column. Numeric if &ge;98% parse (leading zeros &rarr; text so IDs and ZIP codes survive); datetime if &ge;98% match ISO&nbsp;8601 (no zone = UTC); category if &le;50 unique and &le;5% of rows; else text. Cells that fail to parse become missing and are counted.</details></section>
+<section class="panel" id="p4" hidden><div class="ph"><h2>4 &middot; Preview &amp; numeric profile</h2><div class="row"><button class="btn" id="dl">Download cleaned CSV</button></div></div><div id="prev"></div><div id="numeric" style="margin-top:14px"></div></section>
+</main>
+<script src="components/rh-core.js"></script><script src="components/rh-worker.js"></script><script src="components/rh-ingest.js"></script><script src="components/rh-frame.js"></script><script src="components/rh-profile.js"></script><script src="components/rh-ui.js"></script>
+<script>
+(function(){"use strict";
+var Ing=RH.get("rh-ingest"),Pr=RH.get("rh-profile"),UI=RH.get("rh-ui"),esc=RH.escapeHtml,cur=null,types={};
+UI.guardDrops(); UI.initTheme();
+function show(id){document.getElementById(id).hidden=false}
+function render(res,file){
+  cur={res:res,file:file}; var fr=res.frame,prof=Pr.applyCoerced(Pr.profile(fr),res.columns,fr.nrows);
+  document.getElementById("err").textContent="";
+  document.getElementById("load-meta").textContent=file.name+" · "+(file.size/1048576).toFixed(2)+" MB · "+res.meta.ms+" ms · delimiter "+JSON.stringify(res.meta.delimiter);
+  Pr.renderQuality(document.getElementById("quality"),prof);
+  var q=document.getElementById("quality"); var extra=[];
+  if(res.meta.ragged)extra.push(res.meta.ragged+" ragged rows padded/truncated"); if(res.meta.blankLines)extra.push(res.meta.blankLines+" blank lines skipped"); if(res.meta.truncated)extra.push("truncated at maxRows");
+  if(extra.length)q.insertAdjacentHTML("afterbegin","<div class='chips' style='margin-bottom:8px'>"+extra.map(function(x){return "<span class='chip warn'>"+esc(x)+"</span>"}).join("")+"</div>");
+  Pr.renderSchemaTable(document.getElementById("schema"),prof,{onChange:function(schema,ch){
+    if(ch.key==="type"){types[ch.column]=ch.to; reload();}
+  }});
+  var rows=fr.toRows(8),h="<div class='scroll'><table><thead><tr>"+fr.names.map(function(n){return "<th>"+esc(n)+"</th>"}).join("")+"</tr></thead><tbody>";
+  rows.forEach(function(r){h+="<tr>"+fr.names.map(function(n){var v=r[n],c=fr.col(n);if(v===null)return "<td style='color:var(--faint)'>∅</td>";if(c.type==="datetime")v=new Date(v).toISOString().slice(0,19)+"Z";return "<td class='"+(typeof v==="number"?"n":"")+"'>"+esc(String(v).slice(0,40))+"</td>"}).join("")+"</tr>"});
+  document.getElementById("prev").innerHTML=h+"</tbody></table></div>";
+  var nh="<div class='scroll'><table><thead><tr><th>Column</th><th class='n'>n</th><th class='n'>Mean</th><th class='n'>SD</th><th class='n'>Min</th><th class='n'>Q1</th><th class='n'>Median</th><th class='n'>Q3</th><th class='n'>Max</th><th class='n'>Skew</th><th class='n'>Outliers</th></tr></thead><tbody>";
+  prof.columns.filter(function(c){return c.mean!==undefined}).forEach(function(c){nh+="<tr><td class='mono'>"+esc(c.name)+"</td>"+["n","mean","sd","min","q1","median","q3","max","skew","outliers"].map(function(k){return "<td class='n'>"+(c.type==="datetime"&&["mean","min","q1","median","q3","max"].indexOf(k)>=0&&c[k]===c[k]?new Date(c[k]).toISOString().slice(0,10):Pr.fmt(c[k]))+"</td>"}).join("")+"</tr>"});
+  document.getElementById("numeric").innerHTML=nh+"</tbody></table></div><div class='chips' style='margin-top:10px'><span class='chip'>SD: n&minus;1</span><span class='chip'>quartiles: linear interpolation</span><span class='chip'>outliers: IQR&times;1.5</span><span class='chip'>missing excluded per column</span></div>";
+  show("p2");show("p3");show("p4");
+}
+function reload(){ if(!cur)return; Ing.load(cur.file,{types:types}).then(function(r){render(r,cur.file)}).catch(fail); }
+function fail(e){document.getElementById("err").textContent="Could not load: "+(e&&e.message||e)}
+Ing.mountDropzone(document.getElementById("drop"),{onLoad:function(r,f){types={};render(r,f)},onError:fail});
+document.getElementById("dl").onclick=function(){ if(!cur)return; var a=document.createElement("a"),u=URL.createObjectURL(new Blob([cur.res.frame.toCSV()],{type:"text/csv"})); a.href=u;a.download=(cur.file.name.replace(/\.[^.]+$/,"")||"data")+"_cleaned.csv";document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(u);a.remove()},1000)};
+})();
+</script></body></html>

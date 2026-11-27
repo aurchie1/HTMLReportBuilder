@@ -1,0 +1,19 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="color-scheme" content="dark light"><title>M2 tests</title>
+<style>body{font:14px system-ui;background:#0b0f14;color:#e6edf5;padding:24px}@media(prefers-color-scheme:light){body{background:#f4f6f9;color:#101823}}.p{color:#34d399}.f{color:#f87171;font-weight:700}code{font-family:ui-monospace,Consolas,monospace}</style></head><body>
+<h1>Report Hub M2 tests (browser)</h1>
+<p>Select the files <code>data_m2.csv, data_m2_crlf.csv, data_m2.tsv, data_m2.json, data_m2.ndjson, reference_m2.json</code> from this <code>tests</code> folder (file:// pages cannot read siblings automatically).
+Tick the checkbox to also run the 500k-row performance test.</p>
+<input type="file" id="f" multiple> <label><input type="checkbox" id="perf"> perf</label>
+<p id="sum"></p><div id="out"></div>
+<script src="../components/rh-core.js"></script><script src="../components/rh-worker.js"></script><script src="../components/rh-ingest.js"></script><script src="../components/rh-frame.js"></script><script src="../components/rh-profile.js"></script><script src="m2_tests.js"></script>
+<script>
+document.getElementById("f").onchange=async function(e){
+  var files={};Array.prototype.forEach.call(e.target.files,function(f){files[f.name]=f});
+  if(!files["reference_m2.json"]){document.getElementById("sum").textContent="reference_m2.json missing";return}
+  var REF=JSON.parse(await files["reference_m2.json"].text());
+  document.getElementById("sum").textContent="running (real Web Worker)...";
+  var res=await runM2Tests({RH:RH,REF:REF,perf:document.getElementById("perf").checked,readFile:async function(n){if(!files[n])throw new Error("select "+n);return files[n]}});
+  var bad=0,h="";res.forEach(function(r){if(!r.ok)bad++;h+="<div class='"+(r.ok?"p":"f")+"'>"+(r.ok?"PASS":"FAIL")+" &mdash; "+RH.escapeHtml(r.name)+" <code>"+RH.escapeHtml(typeof r.detail==="string"?r.detail:JSON.stringify(r.detail))+"</code></div>"});
+  document.getElementById("out").innerHTML=h;document.getElementById("sum").textContent=bad?bad+" FAILED":"all "+res.length+" passed";
+};
+</script></body></html>

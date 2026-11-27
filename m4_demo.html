@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark light">
+<title>Report Hub | M4 drag-and-drop report builder</title>
+<style>
+:root{--bg:#0b0f14;--panel:#121923;--raised:#1a2332;--line:#243044;--line-2:#33425a;--ink:#e6edf5;--muted:#93a3b8;--faint:#5e6e84;--accent:#2dd4bf;--accent-ink:#04201c;--accent-soft:rgba(45,212,191,.14);--ok:#34d399;--warn:#fbbf24;--bad:#f87171;--grid:rgba(147,163,184,.14);--s1:#56b4e9;--s2:#e69f00;--s3:#009e73;--s4:#f0e442;--s5:#0072b2;--s6:#d55e00;--s7:#cc79a7;--mono:ui-monospace,"Cascadia Mono",Consolas,monospace;--sans:system-ui,-apple-system,"Segoe UI",sans-serif;color-scheme:dark}
+@media(prefers-color-scheme:light){:root:not([data-theme=dark]){--bg:#f4f6f9;--panel:#fff;--raised:#eef2f7;--line:#dbe2ec;--line-2:#c2cddb;--ink:#101823;--muted:#4f6076;--faint:#8493a8;--accent:#0f766e;--accent-ink:#fff;--accent-soft:rgba(15,118,110,.1);--ok:#047857;--warn:#b45309;--bad:#b91c1c;--grid:rgba(16,24,35,.1);color-scheme:light}}
+:root[data-theme=light]{--bg:#f4f6f9;--panel:#fff;--raised:#eef2f7;--line:#dbe2ec;--line-2:#c2cddb;--ink:#101823;--muted:#4f6076;--faint:#8493a8;--accent:#0f766e;--accent-ink:#fff;--accent-soft:rgba(15,118,110,.1);--ok:#047857;--warn:#b45309;--bad:#b91c1c;--grid:rgba(16,24,35,.1);color-scheme:light}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--sans)}
+.shell{display:grid;grid-template-columns:290px 1fr;min-height:100vh}aside{position:sticky;top:0;height:100vh;overflow:auto;padding:18px 14px;border-right:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;gap:16px}
+main{padding:22px clamp(14px,2.5vw,32px) 64px;min-width:0}@media(max-width:980px){.shell{grid-template-columns:1fr}aside{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line)}}
+h1{margin:0;font-size:1.5rem;letter-spacing:-.02em}h3{margin:0 0 8px;font:600 11px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}.eyebrow{font:600 11px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--accent);margin:0 0 6px}.meta{color:var(--muted);font:12px var(--mono)}
+.btn{font:600 13px var(--sans);padding:7px 12px;border-radius:9px;border:1px solid var(--line-2);background:var(--raised);color:var(--ink);cursor:pointer}.btn:hover{border-color:var(--accent)}.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.top{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-end;margin-bottom:16px}
+.drop{border:1.5px dashed var(--line-2);border-radius:10px;padding:14px;text-align:center;color:var(--muted);background:var(--raised);cursor:pointer;font-size:13px;position:relative;overflow:hidden}.drop:hover,.drop.over,.drop:focus-visible{border-color:var(--accent);background:var(--accent-soft);outline:none}.drop .prog{position:absolute;left:0;bottom:0;height:3px;width:0;background:var(--accent)}
+.help{font-size:12px;color:var(--faint);line-height:1.5}.help kbd{font:11px var(--mono);border:1px solid var(--line-2);border-radius:4px;padding:0 4px;background:var(--raised)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}.chip{font:11.5px var(--mono);padding:3px 8px;border-radius:999px;border:1px solid var(--line-2);color:var(--muted);background:var(--raised)}.chip.ok{color:var(--ok)}.chip.warn{color:var(--warn)}.chip.bad{color:var(--bad)}
+.scroll{overflow:auto;max-width:100%}table{border-collapse:collapse;width:100%;font-size:13px}th,td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}th{font:600 11px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}td.n,th.n{text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums}
+.ph{display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:10px}.ph h2{margin:0;font-size:14px}.tag{font:11px var(--mono);color:var(--faint)}details.how{margin-top:12px;border:1px solid var(--line);border-radius:9px;padding:8px 12px;background:var(--raised);font-size:13px;color:var(--muted)}
+.err{color:var(--bad);font:13px var(--mono)}.meta2{color:var(--faint);font:12px var(--mono)}
+</style></head><body><div class="shell">
+<aside aria-label="Report tools">
+ <div><p class="eyebrow">Report Hub · M4</p><div class="meta">drag, drop, or use the keyboard</div></div>
+ <section><h3>1 · Data</h3><div class="drop" id="drop" aria-label="Load data file"><b>Drop CSV / TSV / JSON</b> or click<div class="prog" data-rh-progress></div></div><div class="row" style="margin-top:8px"><button class="btn pri" id="synth">Synthetic clinic data</button></div><div class="meta2" id="src" style="margin-top:6px">no data loaded</div><div class="err" id="err"></div></section>
+ <section><h3>2 · Components</h3><div id="pal"></div><p class="help">Drag a card into the report (or focus it and press <kbd>Enter</kbd>).</p></section>
+ <section><h3>3 · Columns</h3><div id="cols"></div><p class="help">Drag a column onto a panel's slot. Wrong types are refused with a reason; every slot also has a dropdown.</p></section>
+ <section><h3>4 · Values for the narrative</h3><div id="vals"></div><p class="help">Drag into a Narrative panel to insert a live <code>{{token}}</code>.</p></section>
+</aside>
+<main>
+ <div class="top"><div><h1>Drag-and-drop report builder</h1><div class="meta" id="how">grid · slots · palette · narrative tokens · all keyboard accessible</div></div>
+ <div class="row"><button class="btn" id="starter">Starter report</button><button class="btn" id="dl">Download manifest.json</button><button class="btn" id="ld">Load layout…</button><button class="btn" id="reset">Clear</button><button class="btn" id="theme">Theme: auto</button><input type="file" id="lf" accept=".json" hidden></div></div>
+ <p class="help"><b>Panel handle ⠿⠿:</b> drag to reorder · <kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> move · <kbd>Shift</kbd>+<kbd>←</kbd>/<kbd>→</kbd> resize · <kbd>Delete</kbd> remove. The layout is saved in your browser and exported as the manifest's <code>layout</code>.</p>
+ <div id="grid"></div>
+ <details class="how"><summary>Current layout (manifest.json → layout)</summary><pre id="json" style="overflow:auto;font:12px var(--mono);margin:8px 0 0"></pre></details>
+</main></div>
+<script src="components/rh-core.js"></script><script src="components/rh-math.js"></script><script src="components/rh-config.js"></script><script src="components/rh-worker.js"></script><script src="components/rh-ingest.js"></script><script src="components/rh-frame.js"></script><script src="components/rh-describe.js"></script><script src="components/rh-chart.js"></script><script src="components/rh-values.js"></script><script src="components/rh-kpi.js"></script><script src="components/rh-narrative.js"></script><script src="components/rh-ui.js"></script><script src="components/rh-grid.js"></script><script src="components/rh-bind.js"></script><script src="components/rh-panels.js"></script>
+<script>
+(function(){"use strict";
+var Ing=RH.get("rh-ingest"),G=RH.get("rh-grid"),B=RH.get("rh-bind"),P=RH.get("rh-panels"),V=RH.get("rh-values"),Cfg=RH.get("rh-config"),UI=RH.get("rh-ui"),$=function(i){return document.getElementById(i)},KEY="rh-m4-layout";
+var frame=null,grid=null,env={getFrame:function(){return frame},columns:function(){return frame?frame.cols.map(function(c){return{name:c.name,type:c.type}}):[]}};
+UI.guardDrops();UI.initTheme();var modes=["auto","light","dark"];$("theme").onclick=function(){var m=modes[(modes.indexOf(UI.getTheme().mode)+1)%3];UI.setTheme(m,{save:true});$("theme").textContent="Theme: "+m};
+
+function save(l){try{localStorage.setItem(KEY,JSON.stringify(l))}catch(e){}$("json").textContent=JSON.stringify(l,null,2)}
+function mountGrid(layout){
+  if(grid)grid.destroy(); grid=G.mount($("grid"),{layout:layout,defaults:P.defaults,title:P.title,onChange:function(l){save(l)},
+    render:function(p,body,api){var inst=P.render(p,body,api,env);
+      if(p.component==="rh-narrative")B.acceptValues(body,function(path,spec){var h=body.children[1]&&body.children[1].__narr;if(h)h.insertToken(path,spec)});return inst}});
+  save(grid.getLayout());}
+function refreshAll(){grid.getLayout().forEach(function(p){var i=grid.getInstance(p.id);if(i&&i.refresh)i.refresh()})}
+
+B.palette($("pal"),P.list(),{onAdd:function(c){grid.add({component:c})}});
+function renderCols(){B.columnChips($("cols"),env.columns())}
+var vt=0;function renderVals(){clearTimeout(vt);vt=setTimeout(function(){var ps=V.paths().filter(function(p){return !/\.sd$|\.n$/.test(p)||true}).slice(0,40);
+  B.valueChips($("vals"),ps.map(function(p){var v=V.get(p),m=V.meta(p),spec=Array.isArray(v)?"ci sig3":/\.n$/.test(p)?"int":/skew|rho/.test(p)?"n2":"sig3";return{path:p,label:p,spec:spec}}))},120)}
+V.subscribe(renderVals);
+
+function fail(e){$("err").textContent="Could not load: "+(e&&e.message||e)}
+function synth(){var s=2026;function r(){s=(s*1664525+1013904223)>>>0;return s/4294967296}function nz(){return Math.sqrt(-2*Math.log(1-r()))*Math.cos(2*Math.PI*r())}
+  var rows=["ts,clinic,volume,wait_min"],t0=Date.UTC(2024,0,1),cl=["A","B","C"];for(var i=0;i<1500;i++){var v=20+Math.floor(r()*60),c=Math.floor(r()*3),w=Math.exp(2.4+.012*v+.15*c+.45*nz());rows.push(new Date(t0+Math.floor(i/20)*3600e3*(1+Math.floor(r()*2))).toISOString().slice(0,19)+"Z,"+cl[c]+","+v+","+(r()<.03?"":w.toFixed(3)))}
+  return new File([rows.join("\n")],"synthetic_clinic.csv")}
+function setFrame(f,name){frame=f;$("err").textContent="";$("src").textContent=name+" · "+f.nrows.toLocaleString()+" rows";renderCols();
+  if(!grid.getLayout().length)starter();else refreshAll()}
+$("synth").onclick=function(){Ing.load(synth(),{}).then(function(r){setFrame(r.frame,"synthetic_clinic.csv (synthetic)")}).catch(fail)};
+Ing.mountDropzone($("drop"),{onLoad:function(r,f){setFrame(r.frame,f.name)},onError:fail});
+
+function starter(){ if(!frame){UI.toast("Load data first",{kind:"warn"});return}
+  var cols=env.columns(),has=function(n){return cols.some(function(c){return c.name===n})},num=cols.filter(function(c){return c.type==="int"||c.type==="float"}).map(function(c){return c.name}),
+      cat=cols.filter(function(c){return c.type==="category"||c.type==="bool"}).map(function(c){return c.name}),tm=cols.filter(function(c){return c.type==="datetime"}).map(function(c){return c.name});
+  var v=has("wait_min")?"wait_min":num[0],x=has("volume")?"volume":(num[1]||num[0]),g=cat[0],t=tm[0]; if(!v){UI.toast("No numeric column found",{kind:"warn"});return}
+  mountGrid([]);
+  grid.add({component:"rh-kpi",bindings:{value:v},options:{stat:"median"}});grid.add({component:"rh-kpi",bindings:{value:v},options:{stat:"mean"}});grid.add({component:"rh-kpi",bindings:{value:v},options:{stat:"n"}});grid.add({component:"rh-kpi",bindings:{value:v},options:{stat:"skew"}});
+  grid.add({component:"rh-narrative",options:{template:"Median "+v+" was {{"+v+".median|sig3}} (95% CI {{"+v+".medianCI|ci sig3}}) against a mean of {{"+v+".mean|sig3}}; skew is {{"+v+".skew|n2}}.\nTip: drag a value chip from the sidebar into this text."}});
+  grid.add({component:"rh-histogram",bindings:{value:v}});
+  var sc={x:x,y:v};if(g)sc.group=g;grid.add({component:"rh-scatter",bindings:sc});
+  if(t)grid.add({component:"rh-line",bindings:{x:t,y:[v]}});
+  grid.add({component:"rh-describe-table",bindings:g?{value:v,group:g}:{value:v}});}
+$("starter").onclick=starter;
+$("reset").onclick=function(){mountGrid([])};
+$("dl").onclick=function(){var m=Cfg.defaults({title:"M4 demo layout",generated:new Date().toISOString()});m.layout=grid.getLayout();m.theme.mode=UI.getTheme().mode;
+  var a=document.createElement("a"),u=URL.createObjectURL(new Blob([Cfg.serialize(m)],{type:"application/json"}));a.href=u;a.download="manifest.json";document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(u);a.remove()},800)};
+$("ld").onclick=function(){$("lf").click()};
+$("lf").onchange=function(e){var f=e.target.files[0];if(!f)return;f.text().then(function(txt){var m=Cfg.migrate(JSON.parse(txt)),v=Cfg.validate(m);if(!v.ok)throw new Error(v.errors.join("; "));mountGrid(m.layout);UI.toast("Layout loaded ("+m.layout.length+" panels)",{kind:"ok"})}).catch(function(err){UI.toast("Could not load layout: "+err.message,{kind:"bad",ms:6000})});e.target.value=""};
+
+var saved=null;try{saved=JSON.parse(localStorage.getItem(KEY)||"null")}catch(e){}
+mountGrid(Array.isArray(saved)?saved:[]);
+})();
+</script></body></html>

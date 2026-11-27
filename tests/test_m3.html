@@ -1,0 +1,17 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="color-scheme" content="dark light"><title>M3 tests</title>
+<style>body{font:14px system-ui;background:#0b0f14;color:#e6edf5;padding:24px}@media(prefers-color-scheme:light){body{background:#f4f6f9;color:#101823}}.p{color:#34d399}.f{color:#f87171;font-weight:700}code{font-family:ui-monospace,Consolas,monospace}</style></head><body>
+<h1>Report Hub M3 tests (browser)</h1><p>Select <code>data_m2.csv, reference_m3.json, reference_m3_math.json</code> from this folder.</p><input type="file" id="f" multiple><p id="sum"></p><div id="out"></div>
+<div id="dom" style="display:none"></div>
+<script src="../components/rh-core.js"></script><script src="../components/rh-math.js"></script><script src="../components/rh-worker.js"></script><script src="../components/rh-ingest.js"></script><script src="../components/rh-frame.js"></script><script src="../components/rh-describe.js"></script><script src="../components/rh-chart.js"></script><script src="../components/rh-values.js"></script><script src="../components/rh-kpi.js"></script><script src="../components/rh-narrative.js"></script><script src="m3_tests.js"></script>
+<script>
+document.getElementById("f").onchange=async function(e){var fs={};Array.prototype.forEach.call(e.target.files,function(f){fs[f.name]=f});
+ var REF=JSON.parse(await fs["reference_m3.json"].text()),MATH=JSON.parse(await fs["reference_m3_math.json"].text());
+ var res=await runM3Tests({RH:RH,REF:REF,MATH:MATH,readFile:async function(n){return fs[n]}});
+ // browser-only DOM checks: real mounting of charts/KPI/narrative
+ res.push(await (async function(){try{var host=document.getElementById("dom");host.style.display="block";host.style.width="640px";var a=document.createElement("div"),b=document.createElement("div"),c=document.createElement("div");host.append(a,b,c);
+  var h=RH.get("rh-chart").histogram(a,{values:[1,2,2,3,3,3,4,4,5],xLabel:"v"});if(!a.querySelector("svg rect"))throw new Error("histogram did not render");h.destroy();
+  RH.get("rh-values").set("t.v",5);var k=RH.get("rh-kpi").render(b,{label:"T",path:"t.v",format:"n1"});RH.get("rh-values").set("t.v",7);if(b.textContent.indexOf("7.0")<0)throw new Error("kpi not live");
+  var n=RH.get("rh-narrative").render(c,{template:"v={{t.v|n0}}"});RH.get("rh-values").set("t.v",9);if(c.textContent.indexOf("v=9")<0)throw new Error("narrative not live");host.style.display="none";return{name:"dom/chart+kpi+narrative mount and live-update",ok:true,detail:""}}catch(err){return{name:"dom/chart+kpi+narrative mount and live-update",ok:false,detail:err.message}}})());
+ var bad=0,h="";res.forEach(function(r){if(!r.ok)bad++;h+="<div class='"+(r.ok?"p":"f")+"'>"+(r.ok?"PASS":"FAIL")+" &mdash; "+RH.escapeHtml(r.name)+" <code>"+RH.escapeHtml(typeof r.detail==="string"?r.detail:JSON.stringify(r.detail))+"</code></div>"});
+ document.getElementById("out").innerHTML=h;document.getElementById("sum").textContent=bad?bad+" FAILED":"all "+res.length+" passed"};
+</script></body></html>

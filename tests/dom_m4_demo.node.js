@@ -1,0 +1,11 @@
+const {JSDOM}=require("jsdom"),path=require("path");
+(async()=>{const dom=await JSDOM.fromFile(path.join(process.argv[2],"m4_demo.html"),{runScripts:"dangerously",resources:"usable",pretendToBeVisual:true,beforeParse(w){w.File=File;w.Blob=Blob;w.TextDecoder=TextDecoder;w.TextEncoder=TextEncoder;w.Response=Response;w.URL.createObjectURL=()=>"blob:x";w.URL.revokeObjectURL=()=>{};}});
+const w=dom.window,d=w.document,t=i=>d.getElementById(i);await new Promise(r=>w.addEventListener("load",r));const errs=[];w.addEventListener("error",e=>errs.push(e.message));
+console.log("empty grid hint present:",t("grid").children.length===0);
+t("synth").click();for(let i=0;i<60&&t("grid").children.length===0;i++)await new Promise(r=>setTimeout(r,100));await new Promise(r=>setTimeout(r,400));
+const ps=[...t("grid").children];console.log("starter panels:",ps.map(p=>p.dataset.id).join(", "));
+console.log("svgs:",t("grid").querySelectorAll("svg").length,"| narrative:",t("grid").querySelector(".rh-panel[data-id^=narrative] .body").textContent.slice(0,120).replace(/\s+/g," "));
+console.log("column chips:",t("cols").querySelectorAll(".rh-chip").length,"| value chips:",t("vals").querySelectorAll(".rh-chip").length,"| palette cards:",t("pal").querySelectorAll(".rh-card").length);
+console.log("layout json valid:",JSON.parse(t("json").textContent).length+" panels");
+console.log("bad tokens in svg:",/NaN|undefined|Infinity/.test(t("grid").innerHTML));
+console.log("page errors:",errs.length?errs:"none");process.exit(0)})();

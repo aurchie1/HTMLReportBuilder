@@ -1,0 +1,14 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="color-scheme" content="dark light"><title>M1 tests</title>
+<style>body{font:14px system-ui;background:#0b0f14;color:#e6edf5;padding:24px}@media(prefers-color-scheme:light){body{background:#f4f6f9;color:#101823}}
+.p{color:#34d399}.f{color:#f87171;font-weight:700}code{font-family:ui-monospace,Consolas,monospace}</style></head><body>
+<h1>Report Hub M1 tests</h1><p id="sum">running...</p><div id="out"></div>
+<script src="../components/rh-core.js"></script><script src="../components/rh-config.js"></script><script src="../components/rh-package.js"></script><script src="../components/rh-ui.js"></script>
+<script src="reference_m1.js"></script><script src="m1_tests.js"></script>
+<script>
+var res = runM1Tests(window.RH, window.__RH_REF_M1__), bad = 0, h = "";
+// browser-only extras: theme + toast + async zip with native DecompressionStream
+res.push((function(){ try { var U = RH.get("rh-ui"); U.setTheme("light",{tokens:{"--accent":"#123456"}}); if(document.documentElement.getAttribute("data-theme")!=="light"||document.documentElement.style.getPropertyValue("--accent")!=="#123456") throw new Error("theme not applied"); U.setTheme("auto"); if(document.documentElement.hasAttribute("data-theme")) throw new Error("auto should clear attr"); if(document.documentElement.style.getPropertyValue("--accent")) throw new Error("token not cleared"); U.toast("toast ok",{kind:"ok"}); return {name:"ui/theme + tokens + toast",ok:true,detail:""}; } catch(e){ return {name:"ui/theme + tokens + toast",ok:false,detail:e.message}; } })());
+res.forEach(function(r){ if(!r.ok) bad++; h += "<div class='"+(r.ok?"p":"f")+"'>"+(r.ok?"PASS":"FAIL")+" &mdash; "+RH.escapeHtml(r.name)+" <code>"+RH.escapeHtml(typeof r.detail==="string"?r.detail:JSON.stringify(r.detail))+"</code></div>"; });
+document.getElementById("out").innerHTML = h;
+document.getElementById("sum").textContent = bad ? bad+" FAILED" : "all "+res.length+" passed";
+</script></body></html>

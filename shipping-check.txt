@@ -1,0 +1,41 @@
+Report Hub shipping check
+Scanned 34 files (1016 KB of source) for: external URLs, CDN references, <link>, @import, ES imports, network APIs (fetch/XHR/WebSocket/beacon/importScripts),
+eval/new Function/document.write, Workers from URL strings, and any <script src>/<a href>/<img src>... other than sibling package files (manifest.js, data/*.rhdata.js).
+Allowed: the SVG XML namespace identifier http://www.w3.org/2000/svg (an identifier, never requested).
+
+ok   hub.html
+ok   m2_demo.html
+ok   m3_demo.html
+ok   m4_demo.html
+ok   docs/ReportHub - Observatory Style Tile v0.1.html
+ok   src/app.css
+ok   src/shell.html
+ok   src/app-boot.js
+ok   components/rh-bind.js
+ok   components/rh-chart.js
+ok   components/rh-clean.js
+ok   components/rh-config.js
+ok   components/rh-core.js
+ok   components/rh-describe.js
+ok   components/rh-export.js
+ok   components/rh-frame.js
+ok   components/rh-grid.js
+ok   components/rh-ingest.js
+ok   components/rh-kpi.js
+ok   components/rh-math.js
+ok   components/rh-narrative.js
+ok   components/rh-normality.js
+ok   components/rh-package.js
+ok   components/rh-panels.js
+ok   components/rh-profile.js
+ok   components/rh-sample.js
+ok   components/rh-store.js
+ok   components/rh-tests.js
+ok   components/rh-ui.js
+ok   components/rh-values.js
+ok   components/rh-worker.js
+ok   reports/SampleReport/data/clinic.rhdata.js
+ok   reports/SampleReport/manifest.js
+ok   reports/SampleReport/report.html
+
+RESULT: PASS - no external URLs, no CDN references, no unbundled imports.

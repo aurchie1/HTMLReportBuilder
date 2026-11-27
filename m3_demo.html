@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark light">
+<title>Report Hub | M3 analysis demo</title>
+<style>
+:root{--bg:#0b0f14;--panel:#121923;--raised:#1a2332;--line:#243044;--line-2:#33425a;--ink:#e6edf5;--muted:#93a3b8;--faint:#5e6e84;--accent:#2dd4bf;--accent-ink:#04201c;--accent-soft:rgba(45,212,191,.14);--ok:#34d399;--warn:#fbbf24;--bad:#f87171;--grid:rgba(147,163,184,.14);--s1:#56b4e9;--s2:#e69f00;--s3:#009e73;--s4:#f0e442;--s5:#0072b2;--s6:#d55e00;--s7:#cc79a7;--mono:ui-monospace,"Cascadia Mono",Consolas,monospace;--sans:system-ui,-apple-system,"Segoe UI",sans-serif;color-scheme:dark}
+@media(prefers-color-scheme:light){:root:not([data-theme=dark]){--bg:#f4f6f9;--panel:#fff;--raised:#eef2f7;--line:#dbe2ec;--line-2:#c2cddb;--ink:#101823;--muted:#4f6076;--faint:#8493a8;--accent:#0f766e;--accent-ink:#fff;--accent-soft:rgba(15,118,110,.1);--ok:#047857;--warn:#b45309;--bad:#b91c1c;--grid:rgba(16,24,35,.1);color-scheme:light}}
+:root[data-theme=light]{--bg:#f4f6f9;--panel:#fff;--raised:#eef2f7;--line:#dbe2ec;--line-2:#c2cddb;--ink:#101823;--muted:#4f6076;--faint:#8493a8;--accent:#0f766e;--accent-ink:#fff;--accent-soft:rgba(15,118,110,.1);--ok:#047857;--warn:#b45309;--bad:#b91c1c;--grid:rgba(16,24,35,.1);color-scheme:light}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--sans)}main{max-width:1240px;margin:0 auto;padding:24px clamp(16px,3vw,32px) 64px}
+h1{margin:0 0 4px;font-size:1.6rem;letter-spacing:-.02em}.eyebrow{font:600 11px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--accent);margin:0 0 6px}.meta{color:var(--muted);font:12px var(--mono)}
+.top{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-end}
+.grid{display:grid;grid-template-columns:repeat(12,1fr);gap:16px;margin-top:16px}.panel{grid-column:span 12;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px;min-width:0}
+.s3{grid-column:span 3}.s5{grid-column:span 5}.s6{grid-column:span 6}.s7{grid-column:span 7}@media(max-width:980px){.s3{grid-column:span 6}.s5,.s6,.s7{grid-column:span 12}}@media(max-width:520px){.s3{grid-column:span 12}}
+.ph{display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:12px}.ph h2{margin:0;font-size:14px}.tag{font:11px var(--mono);color:var(--faint)}
+.drop{border:1.5px dashed var(--line-2);border-radius:10px;padding:18px;text-align:center;color:var(--muted);background:var(--raised);cursor:pointer;position:relative;overflow:hidden}.drop:hover,.drop.over,.drop:focus-visible{border-color:var(--accent);background:var(--accent-soft);outline:none}.drop .prog{position:absolute;left:0;bottom:0;height:3px;width:0;background:var(--accent)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}label.f{display:flex;flex-direction:column;font:11px var(--mono);color:var(--muted);gap:3px}select{background:var(--raised);color:var(--ink);border:1px solid var(--line-2);border-radius:7px;padding:6px 8px;font:13px var(--mono)}
+.btn{font:600 13px var(--sans);padding:8px 14px;border-radius:9px;border:1px solid var(--line-2);background:var(--raised);color:var(--ink);cursor:pointer}.btn:hover{border-color:var(--accent)}.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.chip{font:11.5px var(--mono);padding:3px 8px;border-radius:999px;border:1px solid var(--line-2);color:var(--muted);background:var(--raised)}.chip.ok{color:var(--ok)}.chip.warn{color:var(--warn)}.chip.bad{color:var(--bad)}
+.scroll{overflow:auto;max-width:100%}table{border-collapse:collapse;width:100%;font-size:13px}th,td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}th{font:600 11px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}td.n,th.n{text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums}
+details.how{margin-top:12px;border:1px solid var(--line);border-radius:9px;padding:8px 12px;background:var(--raised);font-size:13px;color:var(--muted)}details.how summary{cursor:pointer;color:var(--ink);font-weight:600}.err{color:var(--bad);font:13px var(--mono)}
+</style></head><body><main>
+<p class="eyebrow">Milestone 3 &middot; demo</p>
+<div class="top"><div><h1>Analysis &amp; visualization</h1><div class="meta">rh-describe &middot; rh-chart &middot; rh-kpi &middot; rh-narrative &middot; every figure states how it was computed</div></div>
+<div class="row"><button class="btn" id="theme">Theme: auto</button></div></div>
+
+<section class="panel" style="margin-top:16px"><div class="ph"><h2>Data &amp; column roles</h2><span class="tag" id="src">no data loaded</span></div>
+<div class="row"><div class="drop" id="drop" style="flex:1;min-width:240px"><b>Drop a CSV/TSV/JSON</b> or click &middot; parsed in a worker<div class="prog" data-rh-progress></div></div><button class="btn pri" id="synth">Use synthetic clinic data</button></div>
+<div class="row" id="pick" style="margin-top:12px" hidden>
+<label class="f">value (analysed)<select id="cv"></select></label><label class="f">x (association)<select id="cx"></select></label><label class="f">group<select id="cg"></select></label><label class="f">time<select id="ct"></select></label></div><div class="err" id="err"></div></section>
+
+<div class="grid" id="g" hidden>
+<section class="panel s3" id="k1"></section><section class="panel s3" id="k2"></section><section class="panel s3" id="k3"></section><section class="panel s3" id="k4"></section>
+<section class="panel"><div id="narr"></div></section>
+<section class="panel s6"><div class="ph"><h2>Distribution</h2><span class="tag">histogram</span></div><div id="ch1"></div></section>
+<section class="panel s6"><div class="ph"><h2>Association</h2><span class="tag">scatter · OLS fit · 95% CI band</span></div><div id="ch2"></div></section>
+<section class="panel s7"><div class="ph"><h2>Trend</h2><span class="tag">daily mean · 7-day rolling</span></div><div id="ch3"></div></section>
+<section class="panel s5"><div class="ph"><h2>Association statistics</h2><span class="tag">how computed</span></div><div id="corr"></div></section>
+<section class="panel"><div class="ph"><h2>Summary by group</h2><span class="tag" id="gtag"></span></div><div id="tbl"></div><div id="chips"></div>
+<details class="how"><summary>How these numbers are computed / check them in Excel</summary><div id="how"></div>
+<p style="margin:8px 0 0">Excel: mean <code>=AVERAGE()</code>, SD <code>=STDEV.S()</code>, CI half-width <code>=T.INV.2T(0.05,n-1)*STDEV.S()/SQRT(n)</code>, quartiles <code>=QUARTILE.INC()</code>, skew <code>=SKEW()</code>, slope <code>=SLOPE()</code>, r <code>=CORREL()</code>. Verified against SciPy to about 1e-10.</p></details></section>
+</div></main>
+<script src="components/rh-core.js"></script><script src="components/rh-math.js"></script><script src="components/rh-worker.js"></script><script src="components/rh-ingest.js"></script><script src="components/rh-frame.js"></script><script src="components/rh-describe.js"></script><script src="components/rh-chart.js"></script><script src="components/rh-values.js"></script><script src="components/rh-kpi.js"></script><script src="components/rh-narrative.js"></script><script src="components/rh-ui.js"></script>
+<script>
+(function(){"use strict";
+var Ing=RH.get("rh-ingest"),D=RH.get("rh-describe"),C=RH.get("rh-chart"),V=RH.get("rh-values"),K=RH.get("rh-kpi"),N=RH.get("rh-narrative"),UI=RH.get("rh-ui"),F=RH.get("rh-frame"),esc=RH.escapeHtml;
+var fr=null,narr=null,charts=[],$=function(i){return document.getElementById(i)};
+UI.guardDrops();UI.initTheme();
+var modes=["auto","light","dark"];$("theme").onclick=function(){var m=modes[(modes.indexOf(UI.getTheme().mode)+1)%3];UI.setTheme(m,{save:true});$("theme").textContent="Theme: "+m;charts.forEach(function(c){c.redraw()})};
+
+function synth(){ // seeded synthetic clinic data (no real data)
+  var s=2026;function r(){s=(s*1664525+1013904223)>>>0;return s/4294967296}function nz(){return Math.sqrt(-2*Math.log(1-r()))*Math.cos(2*Math.PI*r())}
+  var rows=["ts,clinic,volume,wait_min"],t0=Date.UTC(2024,0,1),cl=["A","B","C"];
+  for(var i=0;i<1500;i++){var v=20+Math.floor(r()*60),c=Math.floor(r()*3),w=Math.exp(2.4+.012*v+.15*c+.45*nz());rows.push(new Date(t0+Math.floor(i/20)*3600e3*(1+Math.floor(r()*2))).toISOString().slice(0,19)+"Z,"+cl[c]+","+v+","+(r()<.03?"":w.toFixed(3)))}
+  return new File([rows.join("\n")],"synthetic_clinic.csv");}
+function fail(e){$("err").textContent="Could not load: "+(e&&e.message||e)}
+$("synth").onclick=function(){Ing.load(synth(),{}).then(function(r){setFrame(r.frame,"synthetic_clinic.csv (synthetic, seeded)")}).catch(fail)};
+Ing.mountDropzone($("drop"),{onLoad:function(r,f){setFrame(r.frame,f.name)},onError:fail});
+
+function opts(sel,types,none){sel.innerHTML=(none?"<option value=''>(none)</option>":"")+fr.cols.filter(function(c){return types.indexOf(c.type)>=0}).map(function(c){return "<option>"+esc(c.name)+"</option>"}).join("")}
+function setFrame(f,name){fr=f;$("err").textContent="";$("src").textContent=name+" · "+f.nrows.toLocaleString()+" rows";
+  opts($("cv"),["int","float"]);opts($("cx"),["int","float"]);opts($("cg"),["category","bool"],true);opts($("ct"),["datetime"],true);
+  var numeric=fr.cols.filter(function(c){return c.type==="int"||c.type==="float"}).map(function(c){return c.name});
+  if(numeric.length>1)$("cx").value=numeric[Math.min(1,numeric.length-1)]; if(numeric.indexOf("wait_min")>=0)$("cv").value="wait_min"; if(numeric.indexOf("volume")>=0)$("cx").value="volume";
+  var fc=function(ty){var c=fr.cols.filter(function(c){return c.type===ty})[0];return c?c.name:""};$("cg").value=fc("category");$("ct").value=fc("datetime");
+  $("pick").hidden=false;$("g").hidden=false;run()}
+["cv","cx","cg","ct"].forEach(function(id){$(id).onchange=run});
+
+function cis(c){return c?"["+D.fmt(c.lo,3)+", "+D.fmt(c.hi,3)+"]":"– (perfect fit)"}
+function run(){
+  if(!fr)return; charts.forEach(function(c){c.destroy()});charts=[];
+  var vn=$("cv").value,xn=$("cx").value,gn=$("cg").value,tn=$("ct").value; if(!vn)return;
+  var vals=fr.col(vn).data,s=D.summarize(vals),lv=Math.round(s.level*100)+"%";
+  V.set("value.label",vn);V.set("x.label",xn);
+  V.set("value.n",s.n,{label:"n",how:s.how});V.set("value.mean",s.mean,{label:"Mean",how:"t-based CI"});V.set("value.median",s.median,{label:"Median",how:"order-statistic CI"});
+  V.set("value.medianCI",s.medianCI?[s.medianCI.lo,s.medianCI.hi]:undefined);V.set("value.meanCI",s.ci?[s.ci.lo,s.ci.hi]:undefined);V.set("value.skew",s.skew);
+  K.render($("k1"),{label:"Median "+vn,path:"value.median",format:"sig4",caption:"95% CI "+(s.medianCI?V.format([s.medianCI.lo,s.medianCI.hi],"ci sig3"):"–")});
+  K.render($("k2"),{label:"Mean "+vn,path:"value.mean",format:"sig4",caption:"95% CI "+(s.ci?V.format([s.ci.lo,s.ci.hi],"ci sig3"):"–")});
+  K.render($("k3"),{label:"n analysed",path:"value.n",format:"int",caption:s.missing+" missing dropped"});
+  K.render($("k4"),{label:"Skew",path:"value.skew",format:"n2",caption:Math.abs(s.skew)>1?"strongly skewed: prefer the median":"approximately symmetric"});
+  charts.push(C.histogram($("ch1"),{values:vals,xLabel:vn}));
+  var xv=fr.col(xn).data,gc=gn?fr.col(gn):null,grp=gc?Array.prototype.map.call(gc.data,function(c){return gc.type==="category"?(c<0?null:gc.levels[c]):(c!==c?null:String(c===1))}):null;
+  charts.push(C.scatter($("ch2"),{x:xv,y:vals,group:grp,xLabel:xn,yLabel:vn}));
+  var sp=D.correlation(xv,vals,{method:"spearman"}),pe=D.correlation(xv,vals,{method:"pearson"}),fit=D.linreg(xv,vals);
+  V.set("corr.rho",sp.r);V.set("corr.rhoCI",sp.ci?[sp.ci.lo,sp.ci.hi]:undefined);V.set("corr.n",sp.n);V.set("fit.slope",fit.slope);V.set("fit.slopeCI",[fit.ciSlope.lo,fit.ciSlope.hi]);
+  $("corr").innerHTML="<div class='scroll'><table><thead><tr><th>Measure</th><th class='n'>Estimate</th><th class='n'>95% CI</th><th class='n'>p</th></tr></thead><tbody>"+
+   "<tr><td>Spearman ρ</td><td class='n'>"+D.fmt(sp.r,3)+"</td><td class='n'>"+cis(sp.ci)+"</td><td class='n'>"+(sp.p<1e-4?"<0.0001":D.fmt(sp.p,4))+"</td></tr>"+
+   "<tr><td>Pearson r</td><td class='n'>"+D.fmt(pe.r,3)+"</td><td class='n'>"+cis(pe.ci)+"</td><td class='n'>"+(pe.p<1e-4?"<0.0001":D.fmt(pe.p,4))+"</td></tr>"+
+   "<tr><td>OLS slope</td><td class='n'>"+D.fmt(fit.slope,3)+"</td><td class='n'>["+D.fmt(fit.ciSlope.lo,3)+", "+D.fmt(fit.ciSlope.hi,3)+"]</td><td class='n'>"+(fit.p<1e-4?"<0.0001":D.fmt(fit.p,4))+"</td></tr></tbody></table></div>"+
+   "<div class='chips'><span class='chip'>n="+sp.n+" pairs</span><span class='chip'>R²="+fit.r2.toFixed(3)+"</span>"+pe.flags.concat(sp.flags).slice(0,3).map(function(f){return "<span class='chip "+(f.level==='warn'?'warn':'')+"'>"+esc(f.msg)+"</span>"}).join("")+"</div>"+
+   "<p style='font-size:12px;color:var(--faint)'>"+esc(sp.how)+" "+esc(fit.how)+"</p>";
+  if(tn){var d=fr.resample(tn,"D",{m:[vn,"mean"]});charts.push(C.line($("ch3"),{x:Array.from(d.col(tn).data),series:[{name:"daily mean "+vn,y:Array.from(d.col("m").data)}],xType:"time",rolling:{series:0,window:7},xLabel:tn,yLabel:vn}));}
+  else $("ch3").innerHTML="<p class='meta'>Pick a time column to see the trend.</p>";
+  var rows=gn?D.byGroup(fr,vn,gn):[Object.assign({group:"All"},s)];
+  D.renderTable($("tbl"),rows,{groupLabel:gn||"Group",unit:""});$("gtag").textContent=gn?"by "+gn:"overall";
+  D.renderChips($("chips"),D.assumptionChips(s));$("how").textContent=s.how;
+  if(!narr)narr=N.render($("narr"),{title:"Key findings (editable, live-bound)",template:"Median {{value.label}} was {{value.median|sig3}} (95% CI {{value.medianCI|ci sig3}}) against a mean of {{value.mean|sig3}}; skew is {{value.skew|n2}}, so the median is the safer summary. Rank-based association with {{x.label}}: Spearman ρ = {{corr.rho|n2}} (95% CI {{corr.rhoCI|ci n2}}, n={{corr.n|int}}). Each extra unit of {{x.label}} adds {{fit.slope|n2}} to the mean (OLS, 95% CI {{fit.slopeCI|ci n2}})."});
+}
+})();
+</script></body></html>

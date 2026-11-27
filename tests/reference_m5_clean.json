@@ -1,0 +1,1 @@
+{"rows": 2080, "dedupe_all": 2000, "dedupe_clinic_volume": 180, "dropna_wait": 2036, "dropna_any": 1634, "dropna_all_wait_notes": 2070, "dropout_wait": 2006, "chain_rows": 1888, "chain_mean": 23.87521282396581, "chain_sd": 10.687302052552244, "dedupe_fill_mean": 25.467216530765807, "dedupe_fill_sd": 13.511294066157273}

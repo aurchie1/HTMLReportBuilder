@@ -1,0 +1,9 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="color-scheme" content="dark light"><title>M4 tests</title>
+<style>body{font:14px system-ui;background:#0b0f14;color:#e6edf5;padding:24px}@media(prefers-color-scheme:light){body{background:#f4f6f9;color:#101823}}.p{color:#34d399}.f{color:#f87171;font-weight:700}code{font-family:ui-monospace,Consolas,monospace}</style></head><body>
+<h1>Report Hub M4 tests (drag-and-drop, simulated events)</h1><p id="sum">running…</p><div id="out"></div>
+<script src="../components/rh-core.js"></script><script src="../components/rh-math.js"></script><script src="../components/rh-config.js"></script><script src="../components/rh-frame.js"></script><script src="../components/rh-describe.js"></script><script src="../components/rh-chart.js"></script><script src="../components/rh-values.js"></script><script src="../components/rh-kpi.js"></script><script src="../components/rh-narrative.js"></script><script src="../components/rh-ui.js"></script><script src="../components/rh-grid.js"></script><script src="../components/rh-bind.js"></script><script src="../components/rh-panels.js"></script><script src="m4_tests.js"></script>
+<script>
+window.addEventListener("load",function(){var res=runM4Tests(window.RH,window),bad=0,h="";
+ res.forEach(function(r){if(!r.ok)bad++;h+="<div class='"+(r.ok?"p":"f")+"'>"+(r.ok?"PASS":"FAIL")+" &mdash; "+RH.escapeHtml(r.name)+" <code>"+RH.escapeHtml(typeof r.detail==="string"?r.detail:JSON.stringify(r.detail))+"</code></div>"});
+ document.getElementById("out").innerHTML=h;document.getElementById("sum").textContent=bad?bad+" FAILED":"all "+res.length+" passed";document.title=bad?"M4 FAIL":"M4 PASS";window.__M4__=res;});
+</script></body></html>

@@ -1,0 +1,59 @@
+<div class="shell">
+  <aside class="rail" aria-label="Navigation">
+    <div class="logo"><i>RH</i><div>Report Hub<small>offline · v1.0</small></div></div>
+    <nav class="nav" id="nav" aria-label="Sections"></nav>
+    <div class="rail-foot">
+      <span class="chip ok" title="This page makes no network requests">offline · 0 network</span>
+      <div class="seg" role="group" aria-label="Theme"><button data-t="auto" aria-pressed="true">Auto</button><button data-t="light" aria-pressed="false">Light</button><button data-t="dark" aria-pressed="false">Dark</button></div>
+    </div>
+  </aside>
+  <main>
+    <section id="v-hub" aria-labelledby="hub-h">
+      <div class="top"><div><p class="eyebrow">Report Hub</p><h1 id="hub-h">Reports</h1><div class="meta" id="hub-meta">stored in this browser (IndexedDB) · export a folder for a durable copy</div></div>
+        <div class="row"><button class="btn pri" id="hub-new">New report</button><button class="btn" id="hub-sample">Create sample report</button><button class="btn" id="hub-folder">Import folder…</button><button class="btn" id="hub-files">Import zip / files…</button><input type="file" id="hub-input" multiple hidden><input type="file" id="hub-dirinput" webkitdirectory hidden></div></div>
+      <div class="hubdrop" id="hub-drop" tabindex="0" role="button" aria-label="Drop a report folder, zip, or manifest and data files to import">Drop a report folder, <code>.zip</code>, or <code>manifest.json</code> + data files here to import</div>
+      <div id="cards" class="cards" aria-live="polite"></div>
+    </section>
+    <section id="v-report" hidden>
+      <div class="rbar" id="bar">
+        <div class="row"><button class="btn" id="r-back">← Hub</button><div class="seg2" role="group" aria-label="Mode"><button id="m-edit" aria-pressed="true">Edit</button><button id="m-view" aria-pressed="false">View</button></div><button class="btn" id="r-save">Save to hub</button><span class="chip" id="r-status">saved</span></div>
+        <div class="row"><span class="chip" id="r-problems" hidden></span></div>
+      </div>
+      <div class="panel" id="sec-meta">
+        <p class="eyebrow">Report</p>
+        <input class="title-in" id="r-title" aria-label="Report title" spellcheck="false">
+        <div class="metarow"><label>version<input id="r-version" aria-label="Version"></label><label>author<input id="r-author" aria-label="Author"></label><span>generated <b class="mono" id="r-gen"></b></span><span>data source <b class="mono" id="r-src"></b></span></div>
+      </div>
+
+      <details class="panel sec" id="sec-data" open><summary><h2>Data ingestion</h2><span class="tag">CSV · TSV · JSON · NDJSON · parsed in a worker</span></summary>
+        <div class="banner" id="data-banner" hidden></div>
+        <div class="drop" id="r-drop" aria-label="Load or replace the data file. You can also paste copied cells here with Ctrl+V"><b>Drop a data file</b>, click to browse, or focus here and press Ctrl+V to paste. Replaces the current data<div class="prog" data-rh-progress></div></div>
+        <details class="how" id="paste-wrap"><summary>Paste from Excel</summary><div id="paste-box" style="margin-top:8px"></div></details>
+        <div class="err" id="r-err" role="alert"></div>
+        <p class="meta2" id="data-file"></p>
+        <div id="src-wrap" hidden>
+          <h3>Sources &amp; joins</h3>
+          <div id="sources"></div>
+          <div class="drop" id="src-drop" aria-label="Add another data source to join onto the data above. You can also paste copied cells here with Ctrl+V"><b>Add another data source</b> (drop, browse, or Ctrl+V). It is joined onto the table above by matching key columns</div>
+          <details class="how" id="src-paste-wrap"><summary>Paste another source from Excel</summary><div id="src-paste" style="margin-top:8px"></div></details>
+        </div>
+        <h3>Quality summary</h3><div id="quality"></div>
+        <h3>Preview (after cleaning)</h3><div id="preview"></div>
+        <h3>Schema editor</h3><div id="schema"></div>
+        <details class="how"><summary>How types are inferred</summary>First 5,000 non-missing values per column. Numeric if ≥98% parse (a leading zero keeps it text so IDs and ZIP codes survive); datetime if ≥98% match ISO 8601 (no zone = UTC); category if ≤50 unique and ≤5% of rows; else text. Changing a type re-parses the original file. Cells that fail to parse become missing and are counted.</details>
+        <h3>Cleaning</h3><div id="clean"></div>
+      </details>
+
+      <section class="sec" id="sec-analysis" aria-labelledby="an-h"><div class="ph"><h2 id="an-h">Analysis &amp; visualization</h2><span class="tag">each panel states how it was computed</span></div>
+        <div class="panel edit-only" id="tools"><div class="tools"><div><h3>Components</h3><div id="pal"></div></div><div><h3>Columns</h3><div id="cols"></div></div><div><h3>Values for the narrative</h3><div id="vals"></div></div></div>
+          <p class="help">Drag a component into the report, a column onto a panel's slot, or a value chip into a Narrative. While dragging, hold near the top or bottom of the window to scroll. Every drag has a keyboard or dropdown alternative.</p></div>
+        <div id="grid-analysis"></div></section>
+
+      <section class="sec" id="sec-summary" aria-labelledby="sm-h"><div class="ph"><h2 id="sm-h">Report summary</h2><span class="tag">key findings · live-bound to the analysis</span></div><div id="grid-summary"></div></section>
+
+      <section class="panel sec" id="sec-export" aria-labelledby="ex-h"><div class="ph"><h2 id="ex-h">Export</h2><span class="tag">everything works offline</span></div>
+        <div class="row"><button class="btn pri" id="x-folder">Save report folder</button><button class="btn" id="x-html">Standalone HTML</button><button class="btn" id="x-json">Config JSON</button><button class="btn" id="x-csv">Data CSV (cleaned)</button><button class="btn" id="x-print">Print / PDF</button></div>
+        <p class="help">The folder (<code>report.html</code>, <code>manifest.json</code>, <code>data/</code>) opens by double-click and round-trips through Import without loss. Standalone HTML embeds the data in one file. If your browser cannot write folders, a .zip downloads instead.</p></section>
+    </section>
+  </main>
+</div>
