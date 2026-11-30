@@ -58,14 +58,14 @@ details.how{margin-top:12px;border:1px solid var(--line);border-radius:9px;paddi
       <details class="panel sec" id="sec-data" open><summary><h2>Data ingestion</h2><span class="tag">CSV · TSV · JSON · NDJSON · parsed in a worker</span></summary>
         <div class="banner" id="data-banner" hidden></div>
         <div class="drop" id="r-drop" aria-label="Load or replace the data file. You can also paste copied cells here with Ctrl+V"><b>Drop a data file</b> (CSV, TSV, JSON or a SQLite .db), click to browse, or focus here and press Ctrl+V to paste. Replaces the current data<div class="prog" data-rh-progress></div></div>
-        <details class="how" id="paste-wrap"><summary>Paste from Excel</summary><div id="paste-box" style="margin-top:8px"></div></details>
+        <details class="how" id="paste-wrap"><summary>Enter or paste data (CSV, TSV, JSON)</summary><div id="paste-box" style="margin-top:8px"></div></details>
         <div class="err" id="r-err" role="alert"></div>
         <p class="meta2" id="data-file"></p>
         <div id="src-wrap" hidden>
           <h3>Sources &amp; joins</h3>
           <div id="sources"></div>
           <div class="drop" id="src-drop" aria-label="Add another data source to join onto the data above. You can also paste copied cells here with Ctrl+V"><b>Add another data source</b> (file or SQLite .db: drop, browse, or Ctrl+V). It is joined onto the table above by matching key columns</div>
-          <details class="how" id="src-paste-wrap"><summary>Paste another source from Excel</summary><div id="src-paste" style="margin-top:8px"></div></details>
+          <details class="how" id="src-paste-wrap"><summary>Enter or paste another source (CSV, TSV, JSON)</summary><div id="src-paste" style="margin-top:8px"></div></details>
         </div>
         <h3>Quality summary</h3><div id="quality"></div>
         <h3>Preview (after cleaning)</h3><div id="preview"></div>
@@ -895,8 +895,8 @@ async function ingestTask(args, progress) {
 })(typeof window !== "undefined" ? window : globalThis);
 ;
 /*!
- * rh-paste v1.0.0  (Report Hub)
- * Paste data copied from Excel / Google Sheets / a text table instead of loading a file.
+ * rh-paste v1.1.0  (Report Hub)
+ * Enter or paste CSV, TSV, or JSON instead of loading a file.
  * Excel copies cells as tab-separated text (cells containing tabs, quotes or line breaks are quoted with "").
  * The pasted text is parsed here and re-emitted as clean CSV, so the normal ingest pipeline (types, cleaning, package)
  * handles it exactly like a dropped file. Formatted numbers ("1,234.50", "$1,200", "(350)") are unformatted by default
@@ -905,14 +905,14 @@ async function ingestTask(args, progress) {
  *
  * Pure
  *   Paste.parse(text, {delimiter:"auto"|"\t"|","|";"|"|"}) -> {rows:[[cell]], delimiter}
- *   Paste.toTable(text, {header:true, cleanNumbers:true, delimiter:"auto"}) -> {names, rows, delimiter, cleaned, dropped, warnings}
+ *   Paste.toTable(text, {format:"auto"|"csv"|"tsv"|"json", header:true, cleanNumbers:true}) -> {names, rows, delimiter, cleaned, dropped, warnings}
  *       drops blank rows and trailing empty columns; blank/duplicate header names become "Column N" / "name_2"
  *   Paste.toCSV(table) -> CSV text (LF line ends, RFC 4180 quoting)
  *   Paste.unformatNumber(s) -> plain number text, or null if s is not a formatted number
- *   Paste.toFile(text, opts) -> {file: File("pasted.csv"), table}   throws if nothing usable was pasted
+ *   Paste.toFile(text, opts) -> {file: File("pasted.csv"|"pasted.json"), table}   throws if nothing usable was entered
  * DOM
  *   Paste.box(el, {onData(file, table), header:true, label}) -> {destroy(), setText(s)}
- *       textarea + "first row is headers" toggle + live "N rows x M columns" summary + Use / Clear buttons
+ *       format selector + editable textarea + live row/column summary + Use / Clear buttons
  *   Paste.listen(el, onData(file, table)) -> {destroy()}  Ctrl+V of text while el (e.g. a dropzone) has focus
  */
 (function (root) {
@@ -968,8 +968,39 @@ async function ingestTask(args, progress) {
     return isFinite(+t) ? t : null;
   }
 
+  function formatOf(text, o) {
+    var format = o.format || "auto";
+    if (format !== "auto" && format !== "csv" && format !== "tsv" && format !== "json") throw new Error("Choose CSV, TSV, JSON, or automatic format detection.");
+    if (format !== "auto") return format;
+    return /^[\[{]/.test(String(text).replace(/^\uFEFF/, "").trim()) ? "json" : "delimited";
+  }
+
+  function jsonTable(text) {
+    var value;
+    try { value = JSON.parse(String(text).replace(/^\uFEFF/, "")); }
+    catch (e) { throw new Error("Invalid JSON: " + e.message); }
+    var records = Array.isArray(value) ? value : value && Array.isArray(value.data) ? value.data : value && Array.isArray(value.records) ? value.records : null;
+    if (!records || records.some(function (r) { return !r || typeof r !== "object" || Array.isArray(r); }))
+      throw new Error("JSON must be an array of objects (or {data:[...]} / {records:[...]})");
+    var names = [], seen = Object.create(null);
+    records.forEach(function (record) {
+      Object.keys(record).forEach(function (name) { if (!seen[name]) { seen[name] = true; names.push(name); } });
+    });
+    var rows = records.map(function (record) {
+      return names.map(function (name) {
+        var value = record[name];
+        return value == null ? "" : typeof value === "object" ? JSON.stringify(value) : String(value);
+      });
+    });
+    return { names: names, rows: rows, delimiter: "json", cleaned: 0, dropped: 0, warnings: [] };
+  }
+
   function toTable(text, o) {
-    o = o || {}; var header = o.header !== false, clean = o.cleanNumbers !== false, p = parse(text, o), warnings = [], dropped = 0, cleaned = 0;
+    o = o || {};
+    if (formatOf(text, o) === "json") return jsonTable(text);
+    var header = o.header !== false, clean = o.cleanNumbers !== false;
+    var delimiter = o.format === "csv" ? "," : o.format === "tsv" ? "\t" : o.delimiter;
+    var p = parse(text, { delimiter: delimiter || "auto" }), warnings = [], dropped = 0, cleaned = 0;
     var rows = p.rows.filter(function (r) { var blank = r.every(function (c) { return !String(c).trim(); }); if (blank) dropped++; return !blank; });
     var width = 0; rows.forEach(function (r) { for (var k = r.length - 1; k >= 0; k--) if (String(r[k]).trim()) { width = Math.max(width, k + 1); break; } });
     rows = rows.map(function (r) { r = r.slice(0, width); while (r.length < width) r.push(""); return r; });
@@ -992,48 +1023,57 @@ async function ingestTask(args, progress) {
   function toCSV(t) { return [t.names].concat(t.rows).map(function (r) { return r.map(csvCell).join(","); }).join("\n") + "\n"; }
 
   function toFile(text, o) {
+    o = o || {};
+    var format = formatOf(text, o), F = root.File, file, contents, type, name;
     var t = toTable(text, o);
     if (!t.names.length) throw new Error("Nothing to load: paste some cells first.");
     if (!t.rows.length) throw new Error("Only a header row was pasted: include at least one row of data.");
-    var csv = toCSV(t), F = root.File;
-    var file = F ? new F([csv], "pasted.csv", { type: "text/csv" }) : { name: "pasted.csv", text: csv };
+    if (format === "json") { contents = String(text).replace(/^\uFEFF/, ""); name = "pasted.json"; type = "application/json"; }
+    else { contents = toCSV(t); name = "pasted.csv"; type = "text/csv"; }
+    file = F ? new F([contents], name, { type: type }) : { name: name, text: contents };
     return { file: file, table: t };
   }
 
   /* ---------- DOM ---------- */
-  var CSS = ".rh-paste textarea{width:100%;min-height:120px;resize:vertical;background:var(--raised,#1a2332);color:var(--ink,#e6edf5);border:1px solid var(--line-2,#33425a);border-radius:8px;padding:8px;font:12px/1.4 var(--mono,monospace);tab-size:12;white-space:pre;overflow:auto}" +
+  var CSS = ".rh-paste textarea{width:100%;min-height:180px;resize:vertical;background:var(--raised,#1a2332);color:var(--ink,#e6edf5);border:1px solid var(--line-2,#33425a);border-radius:8px;padding:8px;font:12px/1.4 var(--mono,monospace);tab-size:12;white-space:pre;overflow:auto}" +
     ".rh-paste textarea:focus{border-color:var(--accent,#2dd4bf);outline:none}.rh-paste .pr{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px;font:12px var(--sans,system-ui);color:var(--muted,#93a3b8)}" +
     ".rh-paste .st{flex:1;font-family:var(--mono,monospace)}.rh-paste .warn{color:var(--warn,#fbbf24);font:12px var(--sans,system-ui);margin-top:4px}" +
     ".rh-paste button{font:600 13px var(--sans,system-ui);padding:6px 12px;border-radius:8px;border:1px solid var(--line-2,#33425a);background:var(--raised,#1a2332);color:var(--ink,#e6edf5);cursor:pointer}.rh-paste button.pri{background:var(--accent,#2dd4bf);border-color:var(--accent,#2dd4bf);color:var(--accent-ink,#04201c)}.rh-paste button:disabled{opacity:.5;cursor:not-allowed}";
   function injectCss(doc) { if (!doc.getElementById("rh-paste-css")) { var s = doc.createElement("style"); s.id = "rh-paste-css"; s.textContent = CSS; doc.head.appendChild(s); } }
-  var NAMES = { "\t": "tab-separated", ",": "comma-separated", ";": "semicolon-separated", "|": "pipe-separated" };
+  var NAMES = { "\t": "tab-separated", ",": "comma-separated", ";": "semicolon-separated", "|": "pipe-separated", json: "JSON" };
 
   function box(el, o) {
     o = o || {}; var doc = el.ownerDocument || root.document; injectCss(doc);
     var uid = "rhp-" + Math.random().toString(36).slice(2, 7);
     el.classList.add("rh-paste");
-    el.innerHTML = "<label for='" + uid + "' class='lb' style='display:block;font:12px var(--sans,system-ui);color:var(--muted,#93a3b8);margin-bottom:6px'>" + esc(o.label || "Copy cells in Excel (Ctrl+C) and paste them here (Ctrl+V).") + "</label>" +
-      "<textarea id='" + uid + "' spellcheck='false' wrap='off' placeholder='Region&#9;Month&#9;Sales&#10;East&#9;2026-01&#9;1,200'></textarea>" +
-      "<div class='pr'><label><input type='checkbox' data-k='hdr'" + (o.header === false ? "" : " checked") + "> First row is headers</label><span class='st' role='status' aria-live='polite'></span>" +
-      "<button type='button' data-k='clear'>Clear</button><button type='button' class='pri' data-k='use' disabled>Use pasted data</button></div><div class='warn'></div>";
-    var ta = el.querySelector("textarea"), hdr = el.querySelector("[data-k=hdr]"), st = el.querySelector(".st"), warn = el.querySelector(".warn"), use = el.querySelector("[data-k=use]"), clr = el.querySelector("[data-k=clear]");
-    function opts() { return { header: hdr.checked }; }
+    el.innerHTML = "<label for='" + uid + "' class='lb' style='display:block;font:12px var(--sans,system-ui);color:var(--muted,#93a3b8);margin-bottom:6px'>" + esc(o.label || "Type or paste CSV, TSV, or JSON. Edit the text before loading it.") + "</label>" +
+      "<div class='pr' style='margin:0 0 8px'><label>Format <select data-k='format' aria-label='Input format'><option value='auto'>Auto detect</option><option value='csv'>CSV</option><option value='tsv'>TSV</option><option value='json'>JSON</option></select></label><button type='button' data-k='pretty' hidden>Format JSON</button></div>" +
+      "<textarea id='" + uid + "' spellcheck='false' wrap='off' placeholder='CSV: Region,Month,Sales&#10;East,2026-01,1200&#10;&#10;JSON: [{\"Region\":\"East\",\"Sales\":1200}]'></textarea>" +
+      "<div class='pr'><label data-k='header-wrap'><input type='checkbox' data-k='hdr'" + (o.header === false ? "" : " checked") + "> First row is headers</label><span class='st' role='status' aria-live='polite'></span>" +
+      "<button type='button' data-k='clear'>Clear</button><button type='button' class='pri' data-k='use' disabled>Use entered data</button></div><div class='warn' role='status' aria-live='polite'></div>";
+    var ta = el.querySelector("textarea"), hdr = el.querySelector("[data-k=hdr]"), fmt = el.querySelector("[data-k=format]"), headWrap = el.querySelector("[data-k=header-wrap]"), pretty = el.querySelector("[data-k=pretty]"), st = el.querySelector(".st"), warn = el.querySelector(".warn"), use = el.querySelector("[data-k=use]"), clr = el.querySelector("[data-k=clear]");
+    function opts() { return { header: hdr.checked, format: fmt.value }; }
     function update() {
-      if (!ta.value.trim()) { st.textContent = ""; warn.textContent = ""; use.disabled = true; return; }
-      var t = toTable(ta.value, opts());
-      st.textContent = t.rows.length.toLocaleString() + " row" + (t.rows.length === 1 ? "" : "s") + " × " + t.names.length + " column" + (t.names.length === 1 ? "" : "s") + " · " + NAMES[t.delimiter] + (t.cleaned ? " · " + t.cleaned + " formatted numbers cleaned" : "");
-      warn.textContent = t.warnings.join(" "); use.disabled = !t.rows.length || !t.names.length;
+      var isJson = fmt.value === "json" || (fmt.value === "auto" && /^[\[{]/.test(ta.value.replace(/^\uFEFF/, "").trim()));
+      headWrap.hidden = isJson; pretty.hidden = !isJson;
+      if (!ta.value.trim()) { st.textContent = ""; warn.textContent = ""; use.disabled = true; pretty.disabled = true; return; }
+      try {
+        var t = toTable(ta.value, opts());
+        st.textContent = t.rows.length.toLocaleString() + " row" + (t.rows.length === 1 ? "" : "s") + " × " + t.names.length + " column" + (t.names.length === 1 ? "" : "s") + " · " + NAMES[t.delimiter] + (t.cleaned ? " · " + t.cleaned + " formatted numbers cleaned" : "");
+        warn.textContent = t.warnings.join(" "); use.disabled = !t.rows.length || !t.names.length; pretty.disabled = !isJson;
+      } catch (e) { st.textContent = ""; warn.textContent = e.message; use.disabled = true; pretty.disabled = true; }
     }
     function submit() {
       try { var r = toFile(ta.value, opts()); if (o.onData) o.onData(r.file, r.table); RH.emit("paste:data", { rows: r.table.rows.length, cols: r.table.names.length }); }
       catch (e) { warn.textContent = e.message; }
     }
     function onKey(e) { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); if (!use.disabled) submit(); } }
-    ta.addEventListener("input", update); hdr.addEventListener("change", update); ta.addEventListener("keydown", onKey);
+    ta.addEventListener("input", update); hdr.addEventListener("change", update); fmt.addEventListener("change", update); ta.addEventListener("keydown", onKey);
     use.addEventListener("click", submit); clr.addEventListener("click", function () { ta.value = ""; update(); ta.focus(); });
+    pretty.addEventListener("click", function () { try { ta.value = JSON.stringify(JSON.parse(ta.value.replace(/^\uFEFF/, "")), null, 2); update(); } catch (e) { warn.textContent = "Invalid JSON: " + e.message; } });
     update();
     return { setText: function (s) { ta.value = s; update(); }, submit: submit,
-             destroy: function () { ta.removeEventListener("input", update); ta.removeEventListener("keydown", onKey); el.innerHTML = ""; el.classList.remove("rh-paste"); } };
+             destroy: function () { ta.removeEventListener("input", update); ta.removeEventListener("keydown", onKey); fmt.removeEventListener("change", update); el.innerHTML = ""; el.classList.remove("rh-paste"); } };
   }
 
   function listen(el, onData) {
@@ -1046,7 +1086,7 @@ async function ingestTask(args, progress) {
     return { destroy: function () { el.removeEventListener("paste", onPaste); } };
   }
 
-  RH.register({ name: "rh-paste", version: "1.0.0", deps: ["rh-core"],
+  RH.register({ name: "rh-paste", version: "1.1.0", deps: ["rh-core"],
     api: { parse: parse, toTable: toTable, toCSV: toCSV, toFile: toFile, unformatNumber: unformatNumber, box: box, listen: listen, CSS: CSS } });
 })(typeof window !== "undefined" ? window : globalThis);
 ;
@@ -2469,7 +2509,7 @@ else if (typeof exports === 'object'){
 })(typeof window !== "undefined" ? window : globalThis);
 ;
 /*!
- * rh-describe v1.0.0  (Report Hub)
+ * rh-describe v1.1.0  (Report Hub)
  * Summary statistics with confidence intervals, group summaries, histogram binning (NumPy rules),
  * correlation (Pearson, Spearman) and simple linear regression with CIs. Every result carries a `how` string
  * and assumption flags so the report can say how it was computed.
@@ -2627,22 +2667,22 @@ else if (typeof exports === 'object'){
 
   function fmt(x, d) { if (x === undefined || x === null || x !== x) return "–"; var a = Math.abs(x); if (a !== 0 && (a >= 1e7 || a < 1e-4)) return x.toExponential(2); return x.toFixed(d == null ? (a >= 100 ? 1 : a >= 10 ? 2 : 3) : d); }
   function renderTable(el, rows, o) {
-    o = o || {}; var u = o.unit ? " (" + esc(o.unit) + ")" : "";
-    var h = "<div class='scroll'><table><thead><tr><th>" + esc(o.groupLabel || "Group") + "</th><th class='n'>n</th><th class='n'>Mean" + u + "</th><th class='n'>95% CI (mean)</th><th class='n'>Median</th><th class='n'>95% CI (median)</th><th class='n'>SD</th><th class='n'>Skew</th><th class='n'>Outliers</th></tr></thead><tbody>";
+    o = o || {}; var u = o.unit ? " (" + esc(o.unit) + ")" : "", level = o.level == null ? (rows[0] && rows[0].level) || 0.95 : o.level, pct = Math.round(level * 100);
+    var h = "<div class='scroll'><table><thead><tr><th>" + esc(o.groupLabel || "Group") + "</th><th class='n'>n</th><th class='n'>Mean" + u + "</th><th class='n'>" + pct + "% CI (mean)</th><th class='n'>Median</th><th class='n'>" + pct + "% nominal CI (median)</th><th class='n'>SD</th><th class='n'>Skew</th><th class='n'>Outliers</th></tr></thead><tbody>";
     rows.forEach(function (s) {
       h += "<tr><td>" + esc(s.group === undefined ? (o.valueLabel || "All") : s.group) + "</td><td class='n'>" + s.n + "</td><td class='n'>" + fmt(s.mean) + "</td><td class='n'>" + (s.ci ? "[" + fmt(s.ci.lo) + ", " + fmt(s.ci.hi) + "]" : "–") +
-        "</td><td class='n'>" + fmt(s.median) + "</td><td class='n'>" + (s.medianCI ? "[" + fmt(s.medianCI.lo) + ", " + fmt(s.medianCI.hi) + "]" : "–") + "</td><td class='n'>" + fmt(s.sd) + "</td><td class='n'>" + fmt(s.skew, 2) + "</td><td class='n'>" + (s.outliers === undefined ? "–" : s.outliers) + "</td></tr>";
+        "</td><td class='n'>" + fmt(s.median) + "</td><td class='n'>" + (s.medianCI ? "[" + fmt(s.medianCI.lo) + ", " + fmt(s.medianCI.hi) + "]" + (s.medianCI.coverage == null ? "" : " · actual " + (100 * s.medianCI.coverage).toFixed(1) + "%") : "–") + "</td><td class='n'>" + fmt(s.sd) + "</td><td class='n'>" + fmt(s.skew, 2) + "</td><td class='n'>" + (s.outliers === undefined ? "–" : s.outliers) + "</td></tr>";
     });
     el.innerHTML = h + "</tbody></table></div>";
   }
   function renderChips(el, chips) { el.innerHTML = "<div class='chips'>" + chips.map(function (c) { return "<span class='chip " + (c.level === "info" ? "" : c.level) + "'>" + esc(c.text) + "</span>"; }).join("") + "</div>"; }
 
-  RH.register({ name: "rh-describe", version: "1.0.0", deps: ["rh-core", "rh-math"],
+  RH.register({ name: "rh-describe", version: "1.1.0", deps: ["rh-core", "rh-math"],
     api: { summarize: summarize, byGroup: byGroup, histogram: histogram, correlation: correlation, linreg: linreg, rank: rank, assumptionChips: assumptionChips, renderTable: renderTable, renderChips: renderChips, fmt: fmt } });
 })(typeof window !== "undefined" ? window : globalThis);
 ;
 /*!
- * rh-chart v1.0.0  (Report Hub)
+ * rh-chart v1.2.0  (Report Hub)
  * Native-SVG charts: histogram, scatter (with OLS fit + CI band, density mode for big n), line (time/number x, rolling overlay).
  * Responsive (re-renders to container width), theme-aware (CSS variables), colorblind-safe Okabe-Ito series, tooltips,
  * downsampling (LTTB for lines, 2-D binning for scatter). Models are built as SVG strings (testable without a DOM).
@@ -2652,9 +2692,10 @@ else if (typeof exports === 'object'){
  *   Chart.histogram(el, {values, bins:"fd", density:false, xLabel, unit, marks:{mean:true,median:true}, height}) -> handle
  *   Chart.scatter(el,   {x, y, group?:[labels], xLabel, yLabel, fit:true, maxPoints:5000, density:"auto"|true|false, height}) -> handle
  *   Chart.line(el,      {x, series:[{name,y}], xType:"number"|"time", xLabel, yLabel, rolling:{series:0,window:7}, maxPoints:1200, height}) -> handle
+ *   Chart.pareto(el,    {labels, values?, categories?, counts?, xLabel, yLabel, cumulativeLabel, topN, threshold, height}) -> handle
  *   handle: {redraw(), destroy(), model, caption}     caption = plain-text "how drawn" sentence
  *   Pure helpers (exported for tests/reuse): niceTicks(lo,hi,target), timeTicks(lo,hi), lttb(x,y,threshold), bin2d(x,y,nx,ny,xr,yr),
- *   histogramSvg(opts,W,H) / scatterSvg(opts,W,H) / lineSvg(opts,W,H) -> {svg, model, caption}
+ *   histogramSvg(opts,W,H) / scatterSvg(opts,W,H) / lineSvg(opts,W,H) / paretoSvg(opts,W,H) -> {svg, model, caption}
  *
  * Downsampling rules (always stated in the caption): scatter shows every k-th point when n > maxPoints (or a density grid when
  * n > 20,000 and density:"auto"); lines use Largest-Triangle-Three-Buckets (Steinarsson 2013) above maxPoints per series.
@@ -2765,10 +2806,11 @@ else if (typeof exports === 'object'){
       var x0 = xs(h.edges[i]), x1 = xs(h.edges[i + 1]), y = ys(vals[i]), tip = "[" + ftoa(h.edges[i]) + ", " + ftoa(h.edges[i + 1]) + (i === nb - 1 ? "]" : ")") + " n=" + h.counts[i];
       s += "<rect data-tip='" + esc(tip) + "' x='" + n2(x0 + 0.5) + "' y='" + n2(y) + "' width='" + n2(Math.max(0.5, x1 - x0 - 1)) + "' height='" + n2(Math.max(0, H - m.b - y)) + "' rx='1.5' style='fill:" + col(0) + ";opacity:.9'/>";
     }
-    var marks = o.marks || { mean: true, median: true }, leg = [{ color: col(0), label: dens ? "Density" : "Count" }], sm = D.summarize(o.values);
-    if (marks.median && sm.n) { var xm = xs(sm.median); s += "<line x1='" + n2(xm) + "' x2='" + n2(xm) + "' y1='" + m.t + "' y2='" + (H - m.b) + "' style='stroke:" + col(1) + ";stroke-width:2'/>"; leg.push({ color: col(1), label: "Median " + ftoa(sm.median) }); }
-    if (marks.mean && sm.n) { var xa = xs(sm.mean); s += "<line x1='" + n2(xa) + "' x2='" + n2(xa) + "' y1='" + m.t + "' y2='" + (H - m.b) + "' style='stroke:" + col(5) + ";stroke-width:2;stroke-dasharray:5 4'/>"; leg.push({ color: col(5), label: "Mean " + ftoa(sm.mean), dash: 1 }); }
-    var cap = "Histogram of " + (o.xLabel || "values") + ": n=" + h.n + (h.missing ? " (" + h.missing + " missing dropped)" : "") + "; " + nb + " bins by the " + h.rule + " rule (width " + ftoa(h.width) + "), bins [a,b) with the last closed" + (dens ? "; y = density (area 1)" : "") + ".";
+    var level = o.level == null ? 0.95 : o.level, pct = Math.round(level * 100), marks = o.marks || { mean: true, median: true }, leg = [{ color: col(0), label: dens ? "Density" : "Count" }], sm = D.summarize(o.values, { level: level });
+    if (marks.median && sm.n) { var xm = xs(sm.median); s += "<line x1='" + n2(xm) + "' x2='" + n2(xm) + "' y1='" + m.t + "' y2='" + (H - m.b) + "' style='stroke:" + col(1) + ";stroke-width:2'/>"; leg.push({ color: col(1), label: "Median " + ftoa(sm.median) + " (" + pct + "% nominal CI [" + ftoa(sm.medianCI.lo) + ", " + ftoa(sm.medianCI.hi) + "], actual " + (100 * sm.medianCI.coverage).toFixed(1) + "%)" }); }
+    if (marks.mean && sm.n) { var xa = xs(sm.mean); s += "<line x1='" + n2(xa) + "' x2='" + n2(xa) + "' y1='" + m.t + "' y2='" + (H - m.b) + "' style='stroke:" + col(5) + ";stroke-width:2;stroke-dasharray:5 4'/>"; leg.push({ color: col(5), label: "Mean " + ftoa(sm.mean) + (sm.ci ? " (" + pct + "% CI [" + ftoa(sm.ci.lo) + ", " + ftoa(sm.ci.hi) + "])" : ""), dash: 1 }); }
+    var cap = "Histogram of " + (o.xLabel || "values") + ": n=" + h.n + (h.missing ? " (" + h.missing + " missing dropped)" : "") + "; " + nb + " bins by the " + h.rule + " rule (width " + ftoa(h.width) + "), bins [a,b) with the last closed" +
+      (sm.n ? "; mean and median confidence intervals requested at " + pct + "% (median actual coverage " + (100 * sm.medianCI.coverage).toFixed(1) + "%)" : "") + (dens ? "; y = density (area 1)" : "") + ".";
     return { svg: wrapSvg(W, H, cap, s), legend: legendHtml(leg), caption: cap, model: { bins: nb, histogram: h, summary: sm } };
   }
 
@@ -2799,15 +2841,20 @@ else if (typeof exports === 'object'){
       how = stride > 1 ? "showing every " + stride + getOrd(stride) + " of " + k + " points (" + shown + " drawn)" : "all " + k + " points drawn";
       if (g) levels.forEach(function (lv, li) { leg.push({ color: col(li), label: String(lv) }); }); else leg.push({ color: col(0), label: "Observations" });
     }
+    var level = o.level == null ? 0.95 : o.level, pct = Math.round(level * 100);
+    var corr = k >= 3 ? D.correlation(px, py, { method: "pearson", level: level }) : null;
+    if (corr) leg.push({ color: col(5), label: "Pearson r " + ftoa(corr.r) + (corr.ci ? " [" + ftoa(corr.ci.lo) + ", " + ftoa(corr.ci.hi) + "] (" + pct + "% CI)" : "") });
     var fit = null;
     if (o.fit !== false && k >= 3) {
-      fit = D.linreg(px, py); var xa = xt.lo > xmin ? xmin : xmin, xb = xmax, steps = 40, up = [], lo = [];
+      fit = D.linreg(px, py, { level: level }); var xa = xt.lo > xmin ? xmin : xmin, xb = xmax, steps = 40, up = [], lo = [];
       for (i = 0; i <= steps; i++) { var xv = xa + (xb - xa) * i / steps, bd = fit.band(xv); up.push(n2(xs(xv)) + "," + n2(ys(bd.hi))); lo.unshift(n2(xs(xv)) + "," + n2(ys(bd.lo))); }
       s += "<polygon points='" + up.concat(lo).join(" ") + "' style='fill:var(--ink,#e6edf5);opacity:.12'/><line x1='" + n2(xs(xa)) + "' y1='" + n2(ys(fit.intercept + fit.slope * xa)) + "' x2='" + n2(xs(xb)) + "' y2='" + n2(ys(fit.intercept + fit.slope * xb)) + "' style='stroke:var(--ink,#e6edf5);stroke-width:2;stroke-dasharray:6 4'/>";
-      leg.push({ color: "var(--ink,#e6edf5)", label: "OLS slope " + ftoa(fit.slope) + " [" + ftoa(fit.ciSlope.lo) + ", " + ftoa(fit.ciSlope.hi) + "], R² " + fit.r2.toFixed(3), dash: 1 });
+      leg.push({ color: "var(--ink,#e6edf5)", label: "OLS slope " + ftoa(fit.slope) + " [" + ftoa(fit.ciSlope.lo) + ", " + ftoa(fit.ciSlope.hi) + "] (" + pct + "% CI), R² " + fit.r2.toFixed(3), dash: 1 });
     }
-    var cap = "Scatter of " + yl + " vs " + xl + ": " + how + (miss ? "; " + miss + " incomplete pairs dropped" : "") + (fit ? ". Line: ordinary least squares with shaded " + (fit.level * 100) + "% CI of the mean response (n=" + fit.n + ")." : ".");
-    return { svg: wrapSvg(W, H, cap, s), legend: legendHtml(leg), caption: cap, model: { px: px, py: py, pg: pg, pts: pts, xs: xs, ys: ys, m: m, fit: fit, density: useDens } };
+    var cap = "Scatter of " + yl + " vs " + xl + ": " + how + (miss ? "; " + miss + " incomplete pairs dropped" : "") +
+      (corr ? "; Pearson r = " + ftoa(corr.r) + (corr.ci ? " (" + pct + "% CI [" + ftoa(corr.ci.lo) + ", " + ftoa(corr.ci.hi) + "])" : "") : "") +
+      (fit ? ". Line: ordinary least squares with shaded " + pct + "% CI of the mean response (n=" + fit.n + ")." : ".");
+    return { svg: wrapSvg(W, H, cap, s), legend: legendHtml(leg), caption: cap, model: { px: px, py: py, pg: pg, pts: pts, xs: xs, ys: ys, m: m, fit: fit, correlation: corr, density: useDens } };
   }
   function getOrd(n) { var t = n % 100; if (t >= 11 && t <= 13) return "th"; return ["th", "st", "nd", "rd"][Math.min(n % 10, 4)] || "th"; }
 
@@ -2843,6 +2890,71 @@ else if (typeof exports === 'object'){
     return { svg: wrapSvg(W, H, cap, s), legend: legendHtml(leg), caption: cap, model: { prepared: prepared, xs: xs, ys: ys, m: m, time: time } };
   }
 
+  /* ---------- Pareto ---------- */
+  function paretoData(labels, values) {
+    labels = labels || [];
+    values = values || null;
+    var agg = [], missing = 0, total = 0;
+    for (var i = 0; i < labels.length; i++) {
+      var lv = labels[i], label = lv === null || lv === undefined ? null : String(lv);
+      if (!label) { missing++; continue; }
+      var v = values ? +values[i] : 1;
+      if (!(v === v) || v === null || v === undefined) v = 0;
+      if (v < 0) v = 0;
+      var found = -1;
+      for (var j = 0; j < agg.length; j++) if (agg[j].label === label) { found = j; break; }
+      if (found < 0) agg.push({ label: label, value: v }); else agg[found].value += v;
+      total += v;
+    }
+    agg.sort(function (a, b) { return b.value - a.value || (a.label < b.label ? -1 : a.label > b.label ? 1 : 0); });
+    var cum = 0;
+    agg.forEach(function (d) { cum += d.value; d.cumulative = total > 0 ? cum / total * 100 : 0; d.share = total > 0 ? d.value / total * 100 : 0; });
+    return { items: agg, total: total, missing: missing };
+  }
+
+  function paretoSvg(o, W, H) {
+    var labels = o.labels || o.categories || o.category || [];
+    var values = o.values || o.counts || null;
+    var data = paretoData(labels, values);
+    var top = +o.topN;
+    if (top > 0 && data.items.length > top) data.items = data.items.slice(0, top);
+    if (!data.items.length) {
+      var empty = "No Pareto categories to display";
+      return { svg: wrapSvg(W, H, empty, "<text x='" + (W / 2) + "' y='" + (H / 2) + "' text-anchor='middle'>" + esc(empty) + "</text>"), legend: "", caption: empty + ".", model: { items: [], total: data.total, missing: data.missing } };
+    }
+    var threshold = o.threshold === undefined ? 80 : +o.threshold;
+    if (!(threshold >= 0 && threshold <= 100)) threshold = 80;
+    var ymax = Math.max.apply(null, data.items.map(function (d) { return d.value; }).concat([1e-12]));
+    var yt = niceTicks(0, ymax * 1.05, 5), xl = o.xLabel || "Category", yl = o.yLabel || (values ? "Value" : "Count"), rl = o.cumulativeLabel || "Cumulative %";
+    var m = { l: 16 + 14 + (yl ? 16 : 0) + 34, r: 54, t: 10, b: 42 + (xl ? 16 : 0), W: W, H: H };
+    var maxc = 0; yt.ticks.forEach(function (v) { var s = fmtTick(v, yt.step); if (s.length > maxc) maxc = s.length; });
+    m.l = 16 + Math.max(34, Math.round(maxc * 6.6)) + (yl ? 16 : 0);
+    var ys = lin(yt.lo, yt.hi, H - m.b, m.t), pc = lin(0, 100, H - m.b, m.t), x0 = m.l, x1 = W - m.r, plotW = x1 - x0;
+    var s = "";
+    yt.ticks.forEach(function (v) { var y = ys(v); s += "<line class='gl' x1='" + m.l + "' x2='" + x1 + "' y1='" + n2(y) + "' y2='" + n2(y) + "'/><text x='" + (m.l - 8) + "' y='" + n2(y + 4) + "' text-anchor='end'>" + esc(fmtTick(v, yt.step)) + "</text>"; });
+    [0, 25, 50, 75, 100].forEach(function (v) { var y = pc(v); s += "<text x='" + (W - m.r + 8) + "' y='" + n2(y + 4) + "' text-anchor='start'>" + v + "%</text>"; });
+    s += "<line class='ax' x1='" + m.l + "' x2='" + x1 + "' y1='" + (H - m.b) + "' y2='" + (H - m.b) + "'/><line class='ax' x1='" + m.l + "' x2='" + m.l + "' y1='" + m.t + "' y2='" + (H - m.b) + "'/><line class='ax' x1='" + x1 + "' x2='" + x1 + "' y1='" + m.t + "' y2='" + (H - m.b) + "'/>";
+    var ty = pc(threshold); s += "<line x1='" + m.l + "' x2='" + x1 + "' y1='" + n2(ty) + "' y2='" + n2(ty) + "' style='stroke:" + col(1) + ";stroke-width:1.5;stroke-dasharray:5 4'/>";
+    var bw = plotW / data.items.length, gap = Math.min(4, bw * 0.18), linePts = [];
+    data.items.forEach(function (d, i) {
+      var bx = x0 + i * bw, barW = Math.max(1, bw - gap * 2), y = ys(d.value), tip = d.label + ": " + ftoa(d.value) + " (" + d.share.toFixed(1) + "%), cumulative " + d.cumulative.toFixed(1) + "%";
+      s += "<rect data-tip='" + esc(tip) + "' x='" + n2(bx + gap) + "' y='" + n2(y) + "' width='" + n2(barW) + "' height='" + n2(Math.max(0, H - m.b - y)) + "' rx='1.5' style='fill:" + col(0) + ";opacity:.88'/>";
+      var cx = bx + bw / 2; linePts.push([cx, pc(d.cumulative)]);
+      var label = d.label.length > 14 ? d.label.slice(0, 13) + "…" : d.label;
+      s += "<text x='" + n2(cx) + "' y='" + (H - m.b + 16) + "' text-anchor='end' transform='rotate(-35 " + n2(cx) + " " + (H - m.b + 16) + ")'>" + esc(label) + "</text>";
+    });
+    var path = "";
+    linePts.forEach(function (p, i) { path += (i ? "L" : "M") + n2(p[0]) + " " + n2(p[1]) + " "; s += "<circle data-tip='" + esc(data.items[i].label + ": cumulative " + data.items[i].cumulative.toFixed(1) + "%") + "' cx='" + n2(p[0]) + "' cy='" + n2(p[1]) + "' r='3.5' style='fill:" + col(1) + ";stroke:var(--panel,#121923);stroke-width:1.5'/>"; });
+    s += "<path d='" + path.trim() + "' style='fill:none;stroke:" + col(1) + ";stroke-width:2.2;stroke-linejoin:round'/>";
+    if (xl) s += "<text x='" + n2((m.l + x1) / 2) + "' y='" + (H - 4) + "' text-anchor='middle'>" + esc(xl) + "</text>";
+    if (yl) s += "<text transform='rotate(-90 12 " + n2((m.t + H - m.b) / 2) + ")' x='12' y='" + n2((m.t + H - m.b) / 2) + "' text-anchor='middle'>" + esc(yl) + "</text>";
+    s += "<text transform='rotate(-90 " + (W - 4) + " " + n2((m.t + H - m.b) / 2) + ")' x='" + (W - 4) + "' y='" + n2((m.t + H - m.b) / 2) + "' text-anchor='middle'>" + esc(rl) + "</text>";
+    var leg = [{ color: col(0), label: values ? yl : "Count" }, { color: col(1), label: rl + " (target " + threshold + "%)", dash: 1 }];
+    var cap = "Pareto chart of " + xl.toLowerCase() + ": " + data.items.length + " categories shown" + (top > 0 && data.items.length === top && labels.length > top ? " (top " + top + ")" : "") + ", ordered by descending " + (values ? yl : "count") + "; cumulative percentage uses a total of " + ftoa(data.total) +
+      "; " + threshold + "% reference line" + (data.missing ? "; " + data.missing + " missing categories dropped" : "") + ".";
+    return { svg: wrapSvg(W, H, cap, s), legend: legendHtml(leg), caption: cap, model: { items: data.items, total: data.total, missing: data.missing, threshold: threshold } };
+  }
+
   /* ---------- DOM mounting ---------- */
   function mount(el, opts, build, wireFn) {
     injectCss();
@@ -2868,6 +2980,7 @@ else if (typeof exports === 'object'){
   function svgPoint(box, e) { var svg = box.querySelector("svg"), r = svg.getBoundingClientRect(), vb = svg.viewBox.baseVal; return { x: (e.clientX - r.left) / r.width * vb.width, y: (e.clientY - r.top) / r.height * vb.height }; }
 
   function histogram(el, o) { return mount(el, o, histogramSvg, null); }
+  function pareto(el, o) { return mount(el, o, paretoSvg, null); }
   function scatter(el, o) {
     return mount(el, o, scatterSvg, function (box, res, tip) {
       var mo = res.model; box._custom = true;
@@ -2900,9 +3013,9 @@ else if (typeof exports === 'object'){
     });
   }
 
-  RH.register({ name: "rh-chart", version: "1.0.0", deps: ["rh-core", "rh-describe"],
-    api: { histogram: histogram, scatter: scatter, line: line, niceTicks: niceTicks, timeTicks: timeTicks, lttb: lttb, bin2d: bin2d, rollMean: rollMean,
-           histogramSvg: histogramSvg, scatterSvg: scatterSvg, lineSvg: lineSvg, injectCss: injectCss, CSS: CSS } });
+  RH.register({ name: "rh-chart", version: "1.2.0", deps: ["rh-core", "rh-describe"],
+    api: { histogram: histogram, scatter: scatter, line: line, pareto: pareto, niceTicks: niceTicks, timeTicks: timeTicks, lttb: lttb, bin2d: bin2d, rollMean: rollMean, paretoData: paretoData,
+           histogramSvg: histogramSvg, scatterSvg: scatterSvg, lineSvg: lineSvg, paretoSvg: paretoSvg, injectCss: injectCss, CSS: CSS } });
 })(typeof window !== "undefined" ? window : globalThis);
 ;
 /*!
@@ -3478,7 +3591,7 @@ else if (typeof exports === 'object'){
 })(typeof window !== "undefined" ? window : globalThis);
 ;
 /*!
- * rh-panels v1.0.0  (Report Hub)
+ * rh-panels v1.2.0  (Report Hub)
  * Component adapters that connect the grid and the binding slots to the analysis/chart components. Each adapter declares its
  * slots (what columns it needs, by type), options, and how to draw. Also publishes statistics to rh-values so narrative tokens
  * (and drag-in value chips) always have something to point at.
@@ -3520,16 +3633,28 @@ else if (typeof exports === 'object'){
     "rh-histogram": {
       label: "Histogram", desc: "distribution of one numeric column", span: 6,
       slots: [{ role: "value", label: "Value", accept: ["numeric"], required: true }],
-      options: { bins: "fd", density: false },
-      schema: [{ key: "bins", label: "bins", type: "select", choices: ["fd", "sturges", "scott", "sqrt", "rice", "10", "20", "40"] }, { key: "density", label: "density", type: "checkbox" }],
-      draw: function (el, c) { publish(c.frame, c.bindings.value); var b = c.options.bins; return C.histogram(el, { values: colData(c.frame, c.bindings.value), bins: /^\d+$/.test(b) ? +b : b, density: !!c.options.density, xLabel: c.bindings.value }); }
+      options: { bins: "fd", density: false, level: 0.95 },
+      schema: [{ key: "bins", label: "bins", type: "select", choices: ["fd", "sturges", "scott", "sqrt", "rice", "10", "20", "40"] }, { key: "density", label: "density", type: "checkbox" },
+        { key: "level", label: "confidence level · higher widens intervals", type: "range", min: 80, max: 99, suffix: "%" }],
+      draw: function (el, c) { publish(c.frame, c.bindings.value); var b = c.options.bins; return C.histogram(el, { values: colData(c.frame, c.bindings.value), bins: /^\d+$/.test(b) ? +b : b, density: !!c.options.density, level: c.options.level, xLabel: c.bindings.value }); }
+    },
+    "rh-pareto": {
+      label: "Pareto", desc: "sorted categories with cumulative percentage", span: 12,
+      slots: [{ role: "category", label: "Category", accept: ["category", "bool"], required: true }, { role: "value", label: "Value", accept: ["numeric"] }],
+      options: { topN: 10, threshold: 80 },
+      schema: [{ key: "topN", label: "top categories (0=all)", type: "number" }, { key: "threshold", label: "cumulative target %", type: "number" }],
+      draw: function (el, c) {
+        var b = c.bindings, f = c.frame, labels = b.category ? groupLabels(f, b.category) : [];
+        var values = b.value ? Array.from(colData(f, b.value)) : null;
+        return C.pareto(el, { labels: labels, values: values, xLabel: b.category, yLabel: b.value || "Count", cumulativeLabel: "Cumulative %", topN: +c.options.topN || 0, threshold: +c.options.threshold || 80 });
+      }
     },
     "rh-scatter": {
       label: "Scatter", desc: "association, OLS fit + CI band", span: 6,
       slots: [{ role: "x", label: "X", accept: ["numeric"], required: true }, { role: "y", label: "Y", accept: ["numeric"], required: true }, { role: "group", label: "Group", accept: ["category", "bool"] }],
-      options: { fit: true },
-      schema: [{ key: "fit", label: "fit line", type: "checkbox" }],
-      draw: function (el, c) { var b = c.bindings; publish(c.frame, b.y, b.x); return C.scatter(el, { x: colData(c.frame, b.x), y: colData(c.frame, b.y), group: b.group ? groupLabels(c.frame, b.group) : undefined, xLabel: b.x, yLabel: b.y, fit: c.options.fit !== false }); }
+      options: { fit: true, level: 0.95 },
+      schema: [{ key: "fit", label: "fit line", type: "checkbox" }, { key: "level", label: "confidence level · higher widens intervals", type: "range", min: 80, max: 99, suffix: "%" }],
+      draw: function (el, c) { var b = c.bindings; publish(c.frame, b.y, b.x); return C.scatter(el, { x: colData(c.frame, b.x), y: colData(c.frame, b.y), group: b.group ? groupLabels(c.frame, b.group) : undefined, xLabel: b.x, yLabel: b.y, fit: c.options.fit !== false, level: c.options.level }); }
     },
     "rh-line": {
       label: "Line / trend", desc: "time or ordered x, rolling mean", span: 12,
@@ -3546,22 +3671,24 @@ else if (typeof exports === 'object'){
     "rh-kpi": {
       label: "KPI card", desc: "one statistic with its CI", span: 3,
       slots: [{ role: "value", label: "Value", accept: ["numeric"], required: true }],
-      options: { stat: "median" },
-      schema: [{ key: "stat", label: "statistic", type: "select", choices: ["median", "mean", "sd", "n", "skew"] }],
+      options: { stat: "median", level: 0.95 },
+      schema: [{ key: "stat", label: "statistic", type: "select", choices: ["median", "mean", "sd", "n", "skew"] },
+        { key: "level", label: "confidence level · higher widens intervals", type: "range", min: 80, max: 99, suffix: "%", showIf: { key: "stat", values: ["median", "mean"] } }],
       draw: function (el, c) {
-        var v = c.bindings.value, s = publish(c.frame, v), st = c.options.stat || "median", ci = st === "median" ? s.medianCI : st === "mean" ? s.ci : null;
-        K.render(el, { label: st + " " + v, value: s[st], format: st === "n" ? "int" : "sig4", caption: ci ? Math.round(s.level * 100) + "% CI " + V.format([ci.lo, ci.hi], "ci sig3") : (s.missing + " missing dropped") });
+        var v = c.bindings.value, st = c.options.stat || "median", level = c.options.level, s = D.summarize(colData(c.frame, v), { level: level }), ci = st === "median" ? s.medianCI : st === "mean" ? s.ci : null;
+        publish(c.frame, v);
+        K.render(el, { label: st + " " + v, value: s[st], format: st === "n" ? "int" : "sig4", caption: ci ? Math.round(level * 100) + "% CI " + V.format([ci.lo, ci.hi], "ci sig3") : (s.missing + " missing dropped") });
         return { destroy: function () { el.innerHTML = ""; } };
       }
     },
     "rh-describe-table": {
       label: "Summary table", desc: "stats + CIs by group", span: 12,
       slots: [{ role: "value", label: "Value", accept: ["numeric"], required: true }, { role: "group", label: "Group by", accept: ["category", "bool"] }],
-      options: {}, schema: [],
+      options: { level: 0.95 }, schema: [{ key: "level", label: "confidence level · higher widens intervals", type: "range", min: 80, max: 99, suffix: "%" }],
       draw: function (el, c) {
-        var v = c.bindings.value, g = c.bindings.group, s = publish(c.frame, v), rows = g ? D.byGroup(c.frame, v, g) : [Object.assign({ group: "All" }, s)];
+        var v = c.bindings.value, g = c.bindings.group, s = publish(c.frame, v), rows = g ? D.byGroup(c.frame, v, g, { level: c.options.level }) : [Object.assign({ group: "All" }, D.summarize(colData(c.frame, v), { level: c.options.level }))];
         var t = root.document.createElement("div"), ch = root.document.createElement("div"); el.innerHTML = ""; el.appendChild(t); el.appendChild(ch);
-        D.renderTable(t, rows, { groupLabel: g || "Group" }); D.renderChips(ch, D.assumptionChips(s));
+        D.renderTable(t, rows, { groupLabel: g || "Group", level: c.options.level }); D.renderChips(ch, D.assumptionChips(s));
         var how = root.document.createElement("p"); how.style.cssText = "font-size:12px;color:var(--faint,#5e6e84)"; how.textContent = s.how; el.appendChild(how);
         return { destroy: function () { el.innerHTML = ""; } };
       }
@@ -3585,6 +3712,7 @@ else if (typeof exports === 'object'){
     var summary = [item("rh-kpi", { value: v }, { stat: "median" }), item("rh-kpi", { value: v }, { stat: "mean" }), item("rh-kpi", { value: v }, { stat: "n" }), item("rh-kpi", { value: v }, { stat: "skew" }), item("rh-narrative", {}, { template: tpl })];
     var layout = [item("rh-histogram", { value: v })];
     if (x) layout.push(item("rh-scatter", g ? { x: x, y: v, group: g } : { x: x, y: v }));
+    if (g) layout.push(item("rh-pareto", { category: g, value: v }));
     if (t) layout.push(item("rh-line", { x: t, y: [v] }));
     layout.push(item("rh-describe-table", g ? { value: v, group: g } : { value: v }));
     return { summary: summary.map(function (p, i) { return Object.assign(p, { order: i }); }), layout: layout.map(function (p, i) { return Object.assign(p, { order: i }); }) };
@@ -3595,7 +3723,7 @@ else if (typeof exports === 'object'){
   function title(p) { var a = ADAPTERS[p.component]; return (a ? a.label : p.component) + " · " + p.id; }
 
   function render(panel, body, api, env) {
-    var a = ADAPTERS[panel.component], inst = null, bindings = Object.assign({}, panel.bindings), options = Object.assign({}, panel.options), slots = {};
+    var a = ADAPTERS[panel.component], inst = null, bindings = Object.assign({}, panel.bindings), options = Object.assign({}, a && a.options, panel.options), slots = {};
     if (!a) { body.textContent = "Unknown component: " + panel.component; return null; }
     var cfg = root.document.createElement("div"), viz = root.document.createElement("div"); cfg.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;align-items:flex-start"; body.appendChild(cfg); body.appendChild(viz);
     function frame() { return env.getFrame ? env.getFrame() : null; }
@@ -3615,14 +3743,25 @@ else if (typeof exports === 'object'){
       var d = root.document.createElement("div"); cfg.appendChild(d);
       slots[s.role] = B.slot(d, { role: s.role, label: s.label, accept: s.accept, multiple: s.multiple, required: s.required, columns: cols, value: bindings[s.role], onChange: function (v) { bindings[s.role] = v; persist(); draw(); } });
     });
+    var optionControls = [];
+    function updateOptionVisibility() {
+      optionControls.forEach(function (c) { c.el.hidden = !!(c.schema.showIf && c.schema.showIf.values.indexOf(options[c.schema.showIf.key]) < 0); });
+    }
     (a.schema || []).forEach(function (o) {
       var w = root.document.createElement("label"); w.style.cssText = "display:flex;flex-direction:column;font:10px var(--mono,monospace);color:var(--muted,#93a3b8);gap:3px;text-transform:uppercase;letter-spacing:.08em"; w.appendChild(root.document.createTextNode(o.label));
-      var inp; if (o.type === "select") { inp = root.document.createElement("select"); o.choices.forEach(function (ch) { var op = root.document.createElement("option"); op.textContent = ch; op.value = ch; inp.appendChild(op); }); inp.value = String(options[o.key]); }
+      var inp, valueText = null; if (o.type === "select") { inp = root.document.createElement("select"); o.choices.forEach(function (ch) { var op = root.document.createElement("option"); op.textContent = ch; op.value = ch; inp.appendChild(op); }); inp.value = String(options[o.key]); }
       else if (o.type === "checkbox") { inp = root.document.createElement("input"); inp.type = "checkbox"; inp.checked = options[o.key] !== false && !!options[o.key]; }
+      else if (o.type === "range") {
+        inp = root.document.createElement("input"); inp.type = "range"; inp.min = o.min; inp.max = o.max; inp.step = o.step || 1; inp.value = String(Math.round(options[o.key] * 100)); inp.style.width = "10em";
+        valueText = root.document.createElement("span"); valueText.textContent = inp.value + (o.suffix || ""); inp.addEventListener("input", function () { valueText.textContent = inp.value + (o.suffix || ""); });
+      }
       else { inp = root.document.createElement("input"); inp.type = "number"; inp.min = 0; inp.value = options[o.key]; inp.style.width = "6em"; }
       inp.style.cssText += ";background:var(--raised,#1a2332);color:var(--ink,#e6edf5);border:1px solid var(--line-2,#33425a);border-radius:6px;padding:3px 6px;font:12px var(--mono,monospace)";
-      inp.onchange = function () { options[o.key] = o.type === "checkbox" ? inp.checked : o.type === "number" ? +inp.value : inp.value; persist(); draw(); }; w.appendChild(inp); cfg.appendChild(w);
+      inp.setAttribute("aria-label", o.label);
+      inp.onchange = function () { options[o.key] = o.type === "checkbox" ? inp.checked : o.type === "number" ? +inp.value : o.type === "range" ? +inp.value / 100 : inp.value; if (valueText) valueText.textContent = inp.value + (o.suffix || ""); updateOptionVisibility(); persist(); draw(); };
+      w.appendChild(inp); if (valueText) w.appendChild(valueText); cfg.appendChild(w); optionControls.push({ el: w, schema: o });
     });
+    updateOptionVisibility();
     if (env.autoBind !== false && !Object.keys(bindings).length && frame()) { bindings = B.autoBind(a.slots, cols()); persist(); a.slots.forEach(function (s) { if (bindings[s.role]) slots[s.role].set(bindings[s.role]); }); }
     draw();
     return {
@@ -3634,11 +3773,11 @@ else if (typeof exports === 'object'){
     };
   }
 
-  RH.register({ name: "rh-panels", version: "1.0.0", deps: need.concat("rh-core"), api: { list: list, starter: starter, defaults: defaults, title: title, render: render, publish: publish, ADAPTERS: ADAPTERS } });
+  RH.register({ name: "rh-panels", version: "1.2.0", deps: need.concat("rh-core"), api: { list: list, starter: starter, defaults: defaults, title: title, render: render, publish: publish, ADAPTERS: ADAPTERS } });
 })(typeof window !== "undefined" ? window : globalThis);
 ;
 /*!
- * rh-calendar v1.0.0  (Report Hub)
+ * rh-calendar v1.1.0  (Report Hub)
  * Month / week calendar for upcoming events or for visualising data by day (heat map).
  * All dates are epoch ms UTC, matching rh-ingest/rh-frame datetime columns; days are UTC days.
  * Dependencies: rh-core. Optional: rh-frame (fromFrame), rh-values (number formatting), rh-panels (adds the "rh-calendar" panel).
@@ -3759,8 +3898,8 @@ else if (typeof exports === 'object'){
     ".rh-cal .bar{display:flex;align-items:center;gap:6px;margin-bottom:8px;flex-wrap:wrap}.rh-cal .bar h3{font:600 14px var(--sans,system-ui);margin:0 auto 0 6px}" +
     ".rh-cal button{background:var(--raised,#1a2332);color:var(--ink,#e6edf5);border:1px solid var(--line-2,#33425a);border-radius:6px;padding:3px 9px;font:12px var(--mono,monospace);cursor:pointer}" +
     ".rh-cal button[aria-pressed=true]{border-color:var(--accent,#2dd4bf);color:var(--accent,#2dd4bf)}.rh-cal button:focus-visible,.rh-cal .cell:focus-visible{outline:2px solid var(--accent,#2dd4bf);outline-offset:-2px}" +
-    ".rh-cal .grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border:1px solid var(--line,#243044);border-radius:8px;overflow:hidden}" +
-    ".rh-cal .wd{font:10px var(--mono,monospace);text-transform:uppercase;letter-spacing:.08em;color:var(--muted,#93a3b8);padding:5px 6px;border-bottom:1px solid var(--line,#243044)}" +
+    ".rh-cal .grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border:1px solid var(--line,#243044);border-radius:8px;max-height:70vh;max-height:min(70vh,640px);overflow:auto;overscroll-behavior:contain}" +
+    ".rh-cal .wd{position:sticky;top:0;z-index:2;background:var(--panel,#121923);font:10px var(--mono,monospace);text-transform:uppercase;letter-spacing:.08em;color:var(--muted,#93a3b8);padding:5px 6px;border-bottom:1px solid var(--line,#243044)}" +
     ".rh-cal .row{display:contents}.rh-cal .cell{position:relative;min-height:72px;padding:4px 6px;border-top:1px solid var(--line,#243044);border-left:1px solid var(--line,#243044);cursor:pointer;overflow:hidden}" +
     ".rh-cal.week .cell{min-height:180px}.rh-cal .cell.out{color:var(--faint,#5e6e84)}.rh-cal .cell.today .dn{background:var(--accent,#2dd4bf);color:#000;border-radius:10px;padding:0 6px}" +
     ".rh-cal .cell.sel{box-shadow:inset 0 0 0 2px var(--accent,#2dd4bf)}.rh-cal .heat{position:absolute;inset:0;background:var(--s1,#56b4e9);pointer-events:none}.rh-cal .cell.out .heat{opacity:.18!important}.rh-cal .cell>*:not(.heat){position:relative}" +
@@ -3892,7 +4031,7 @@ else if (typeof exports === 'object'){
   };
   var P = RH.get("rh-panels"); if (P && P.ADAPTERS && !P.ADAPTERS["rh-calendar"]) P.ADAPTERS["rh-calendar"] = ADAPTER;
 
-  RH.register({ name: "rh-calendar", version: "1.0.0", deps: ["rh-core"], api: {
+  RH.register({ name: "rh-calendar", version: "1.1.0", deps: ["rh-core"], api: {
     dayKey: dayKey, startOfDay: startOfDay, addDays: addDays, addMonths: addMonths, weekStart: weekStart, range: range, bucket: bucket, aggregate: aggregate,
     intensity: intensity, upcoming: upcoming, fromFrame: fromFrame, anchorFor: anchorFor, render: render, injectCss: injectCss, ADAPTER: ADAPTER, CSS: CSS } });
 })(typeof window !== "undefined" ? window : globalThis);
@@ -4489,7 +4628,7 @@ else if (typeof exports === 'object'){
     var Pa = RH.get("rh-paste");
     if (Pa) {
       var pasted = function (file) { n++; go(file, "pasted " + (n > 1 ? n : "source")); $("src-paste-wrap").open = false; ctl.srcPaste.setText(""); };
-      Pa.listen(dz, pasted); ctl.srcPaste = Pa.box($("src-paste"), { onData: pasted, label: "Copy cells in Excel and paste them here to add them as another source." });
+      Pa.listen(dz, pasted); ctl.srcPaste = Pa.box($("src-paste"), { onData: pasted, label: "Type or paste CSV, TSV, or JSON here to add it as another source." });
     } else $("src-paste-wrap").hidden = true;
   })();
 

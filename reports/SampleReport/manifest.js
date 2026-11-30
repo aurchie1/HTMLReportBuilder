@@ -2,12 +2,12 @@
 window.__RH_MANIFEST__ = {
   "components": {
     "rh-bind": "1.1.0",
-    "rh-calendar": "1.0.0",
-    "rh-chart": "1.0.0",
+    "rh-calendar": "1.1.0",
+    "rh-chart": "1.2.0",
     "rh-clean": "1.0.0",
     "rh-config": "1.1.0",
     "rh-core": "1.1.0",
-    "rh-describe": "1.0.0",
+    "rh-describe": "1.1.0",
     "rh-export": "1.0.0",
     "rh-frame": "1.0.0",
     "rh-grid": "1.0.0",
@@ -17,8 +17,8 @@ window.__RH_MANIFEST__ = {
     "rh-math": "1.0.0",
     "rh-narrative": "1.0.0",
     "rh-package": "1.1.0",
-    "rh-panels": "1.0.0",
-    "rh-paste": "1.0.0",
+    "rh-panels": "1.2.0",
+    "rh-paste": "1.1.0",
     "rh-profile": "1.0.0",
     "rh-sample": "1.0.0",
     "rh-sources": "1.1.0",
@@ -94,7 +94,8 @@ window.__RH_MANIFEST__ = {
       "id": "histogram-1",
       "options": {
         "bins": "fd",
-        "density": false
+        "density": false,
+        "level": 0.95
       },
       "order": 0,
       "span": 6
@@ -108,10 +109,25 @@ window.__RH_MANIFEST__ = {
       "component": "rh-scatter",
       "id": "scatter-1",
       "options": {
-        "fit": true
+        "fit": true,
+        "level": 0.95
       },
       "order": 1,
       "span": 6
+    },
+    {
+      "bindings": {
+        "category": "clinic",
+        "value": "wait_min"
+      },
+      "component": "rh-pareto",
+      "id": "pareto-1",
+      "options": {
+        "threshold": 80,
+        "topN": 10
+      },
+      "order": 2,
+      "span": 12
     },
     {
       "bindings": {
@@ -126,7 +142,7 @@ window.__RH_MANIFEST__ = {
         "resample": "D",
         "rolling": 7
       },
-      "order": 2,
+      "order": 3,
       "span": 12
     },
     {
@@ -136,8 +152,10 @@ window.__RH_MANIFEST__ = {
       },
       "component": "rh-describe-table",
       "id": "describe-table-1",
-      "options": {},
-      "order": 3,
+      "options": {
+        "level": 0.95
+      },
+      "order": 4,
       "span": 12
     }
   ],
@@ -158,6 +176,7 @@ window.__RH_MANIFEST__ = {
       "component": "rh-kpi",
       "id": "kpi-1",
       "options": {
+        "level": 0.95,
         "stat": "median"
       },
       "order": 0,
@@ -170,6 +189,7 @@ window.__RH_MANIFEST__ = {
       "component": "rh-kpi",
       "id": "kpi-2",
       "options": {
+        "level": 0.95,
         "stat": "mean"
       },
       "order": 1,
@@ -182,6 +202,7 @@ window.__RH_MANIFEST__ = {
       "component": "rh-kpi",
       "id": "kpi-3",
       "options": {
+        "level": 0.95,
         "stat": "n"
       },
       "order": 2,
@@ -194,6 +215,7 @@ window.__RH_MANIFEST__ = {
       "component": "rh-kpi",
       "id": "kpi-4",
       "options": {
+        "level": 0.95,
         "stat": "skew"
       },
       "order": 3,

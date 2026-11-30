@@ -1,5 +1,5 @@
 /*!
- * rh-panels v1.0.0  (Report Hub)
+ * rh-panels v1.2.0  (Report Hub)
  * Component adapters that connect the grid and the binding slots to the analysis/chart components. Each adapter declares its
  * slots (what columns it needs, by type), options, and how to draw. Also publishes statistics to rh-values so narrative tokens
  * (and drag-in value chips) always have something to point at.
@@ -41,16 +41,28 @@
     "rh-histogram": {
       label: "Histogram", desc: "distribution of one numeric column", span: 6,
       slots: [{ role: "value", label: "Value", accept: ["numeric"], required: true }],
-      options: { bins: "fd", density: false },
-      schema: [{ key: "bins", label: "bins", type: "select", choices: ["fd", "sturges", "scott", "sqrt", "rice", "10", "20", "40"] }, { key: "density", label: "density", type: "checkbox" }],
-      draw: function (el, c) { publish(c.frame, c.bindings.value); var b = c.options.bins; return C.histogram(el, { values: colData(c.frame, c.bindings.value), bins: /^\d+$/.test(b) ? +b : b, density: !!c.options.density, xLabel: c.bindings.value }); }
+      options: { bins: "fd", density: false, level: 0.95 },
+      schema: [{ key: "bins", label: "bins", type: "select", choices: ["fd", "sturges", "scott", "sqrt", "rice", "10", "20", "40"] }, { key: "density", label: "density", type: "checkbox" },
+        { key: "level", label: "confidence level · higher widens intervals", type: "range", min: 80, max: 99, suffix: "%" }],
+      draw: function (el, c) { publish(c.frame, c.bindings.value); var b = c.options.bins; return C.histogram(el, { values: colData(c.frame, c.bindings.value), bins: /^\d+$/.test(b) ? +b : b, density: !!c.options.density, level: c.options.level, xLabel: c.bindings.value }); }
+    },
+    "rh-pareto": {
+      label: "Pareto", desc: "sorted categories with cumulative percentage", span: 12,
+      slots: [{ role: "category", label: "Category", accept: ["category", "bool"], required: true }, { role: "value", label: "Value", accept: ["numeric"] }],
+      options: { topN: 10, threshold: 80 },
+      schema: [{ key: "topN", label: "top categories (0=all)", type: "number" }, { key: "threshold", label: "cumulative target %", type: "number" }],
+      draw: function (el, c) {
+        var b = c.bindings, f = c.frame, labels = b.category ? groupLabels(f, b.category) : [];
+        var values = b.value ? Array.from(colData(f, b.value)) : null;
+        return C.pareto(el, { labels: labels, values: values, xLabel: b.category, yLabel: b.value || "Count", cumulativeLabel: "Cumulative %", topN: +c.options.topN || 0, threshold: +c.options.threshold || 80 });
+      }
     },
     "rh-scatter": {
       label: "Scatter", desc: "association, OLS fit + CI band", span: 6,
       slots: [{ role: "x", label: "X", accept: ["numeric"], required: true }, { role: "y", label: "Y", accept: ["numeric"], required: true }, { role: "group", label: "Group", accept: ["category", "bool"] }],
-      options: { fit: true },
-      schema: [{ key: "fit", label: "fit line", type: "checkbox" }],
-      draw: function (el, c) { var b = c.bindings; publish(c.frame, b.y, b.x); return C.scatter(el, { x: colData(c.frame, b.x), y: colData(c.frame, b.y), group: b.group ? groupLabels(c.frame, b.group) : undefined, xLabel: b.x, yLabel: b.y, fit: c.options.fit !== false }); }
+      options: { fit: true, level: 0.95 },
+      schema: [{ key: "fit", label: "fit line", type: "checkbox" }, { key: "level", label: "confidence level · higher widens intervals", type: "range", min: 80, max: 99, suffix: "%" }],
+      draw: function (el, c) { var b = c.bindings; publish(c.frame, b.y, b.x); return C.scatter(el, { x: colData(c.frame, b.x), y: colData(c.frame, b.y), group: b.group ? groupLabels(c.frame, b.group) : undefined, xLabel: b.x, yLabel: b.y, fit: c.options.fit !== false, level: c.options.level }); }
     },
     "rh-line": {
       label: "Line / trend", desc: "time or ordered x, rolling mean", span: 12,
@@ -67,22 +79,24 @@
     "rh-kpi": {
       label: "KPI card", desc: "one statistic with its CI", span: 3,
       slots: [{ role: "value", label: "Value", accept: ["numeric"], required: true }],
-      options: { stat: "median" },
-      schema: [{ key: "stat", label: "statistic", type: "select", choices: ["median", "mean", "sd", "n", "skew"] }],
+      options: { stat: "median", level: 0.95 },
+      schema: [{ key: "stat", label: "statistic", type: "select", choices: ["median", "mean", "sd", "n", "skew"] },
+        { key: "level", label: "confidence level · higher widens intervals", type: "range", min: 80, max: 99, suffix: "%", showIf: { key: "stat", values: ["median", "mean"] } }],
       draw: function (el, c) {
-        var v = c.bindings.value, s = publish(c.frame, v), st = c.options.stat || "median", ci = st === "median" ? s.medianCI : st === "mean" ? s.ci : null;
-        K.render(el, { label: st + " " + v, value: s[st], format: st === "n" ? "int" : "sig4", caption: ci ? Math.round(s.level * 100) + "% CI " + V.format([ci.lo, ci.hi], "ci sig3") : (s.missing + " missing dropped") });
+        var v = c.bindings.value, st = c.options.stat || "median", level = c.options.level, s = D.summarize(colData(c.frame, v), { level: level }), ci = st === "median" ? s.medianCI : st === "mean" ? s.ci : null;
+        publish(c.frame, v);
+        K.render(el, { label: st + " " + v, value: s[st], format: st === "n" ? "int" : "sig4", caption: ci ? Math.round(level * 100) + "% CI " + V.format([ci.lo, ci.hi], "ci sig3") : (s.missing + " missing dropped") });
         return { destroy: function () { el.innerHTML = ""; } };
       }
     },
     "rh-describe-table": {
       label: "Summary table", desc: "stats + CIs by group", span: 12,
       slots: [{ role: "value", label: "Value", accept: ["numeric"], required: true }, { role: "group", label: "Group by", accept: ["category", "bool"] }],
-      options: {}, schema: [],
+      options: { level: 0.95 }, schema: [{ key: "level", label: "confidence level · higher widens intervals", type: "range", min: 80, max: 99, suffix: "%" }],
       draw: function (el, c) {
-        var v = c.bindings.value, g = c.bindings.group, s = publish(c.frame, v), rows = g ? D.byGroup(c.frame, v, g) : [Object.assign({ group: "All" }, s)];
+        var v = c.bindings.value, g = c.bindings.group, s = publish(c.frame, v), rows = g ? D.byGroup(c.frame, v, g, { level: c.options.level }) : [Object.assign({ group: "All" }, D.summarize(colData(c.frame, v), { level: c.options.level }))];
         var t = root.document.createElement("div"), ch = root.document.createElement("div"); el.innerHTML = ""; el.appendChild(t); el.appendChild(ch);
-        D.renderTable(t, rows, { groupLabel: g || "Group" }); D.renderChips(ch, D.assumptionChips(s));
+        D.renderTable(t, rows, { groupLabel: g || "Group", level: c.options.level }); D.renderChips(ch, D.assumptionChips(s));
         var how = root.document.createElement("p"); how.style.cssText = "font-size:12px;color:var(--faint,#5e6e84)"; how.textContent = s.how; el.appendChild(how);
         return { destroy: function () { el.innerHTML = ""; } };
       }
@@ -106,6 +120,7 @@
     var summary = [item("rh-kpi", { value: v }, { stat: "median" }), item("rh-kpi", { value: v }, { stat: "mean" }), item("rh-kpi", { value: v }, { stat: "n" }), item("rh-kpi", { value: v }, { stat: "skew" }), item("rh-narrative", {}, { template: tpl })];
     var layout = [item("rh-histogram", { value: v })];
     if (x) layout.push(item("rh-scatter", g ? { x: x, y: v, group: g } : { x: x, y: v }));
+    if (g) layout.push(item("rh-pareto", { category: g, value: v }));
     if (t) layout.push(item("rh-line", { x: t, y: [v] }));
     layout.push(item("rh-describe-table", g ? { value: v, group: g } : { value: v }));
     return { summary: summary.map(function (p, i) { return Object.assign(p, { order: i }); }), layout: layout.map(function (p, i) { return Object.assign(p, { order: i }); }) };
@@ -116,7 +131,7 @@
   function title(p) { var a = ADAPTERS[p.component]; return (a ? a.label : p.component) + " · " + p.id; }
 
   function render(panel, body, api, env) {
-    var a = ADAPTERS[panel.component], inst = null, bindings = Object.assign({}, panel.bindings), options = Object.assign({}, panel.options), slots = {};
+    var a = ADAPTERS[panel.component], inst = null, bindings = Object.assign({}, panel.bindings), options = Object.assign({}, a && a.options, panel.options), slots = {};
     if (!a) { body.textContent = "Unknown component: " + panel.component; return null; }
     var cfg = root.document.createElement("div"), viz = root.document.createElement("div"); cfg.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;align-items:flex-start"; body.appendChild(cfg); body.appendChild(viz);
     function frame() { return env.getFrame ? env.getFrame() : null; }
@@ -136,14 +151,25 @@
       var d = root.document.createElement("div"); cfg.appendChild(d);
       slots[s.role] = B.slot(d, { role: s.role, label: s.label, accept: s.accept, multiple: s.multiple, required: s.required, columns: cols, value: bindings[s.role], onChange: function (v) { bindings[s.role] = v; persist(); draw(); } });
     });
+    var optionControls = [];
+    function updateOptionVisibility() {
+      optionControls.forEach(function (c) { c.el.hidden = !!(c.schema.showIf && c.schema.showIf.values.indexOf(options[c.schema.showIf.key]) < 0); });
+    }
     (a.schema || []).forEach(function (o) {
       var w = root.document.createElement("label"); w.style.cssText = "display:flex;flex-direction:column;font:10px var(--mono,monospace);color:var(--muted,#93a3b8);gap:3px;text-transform:uppercase;letter-spacing:.08em"; w.appendChild(root.document.createTextNode(o.label));
-      var inp; if (o.type === "select") { inp = root.document.createElement("select"); o.choices.forEach(function (ch) { var op = root.document.createElement("option"); op.textContent = ch; op.value = ch; inp.appendChild(op); }); inp.value = String(options[o.key]); }
+      var inp, valueText = null; if (o.type === "select") { inp = root.document.createElement("select"); o.choices.forEach(function (ch) { var op = root.document.createElement("option"); op.textContent = ch; op.value = ch; inp.appendChild(op); }); inp.value = String(options[o.key]); }
       else if (o.type === "checkbox") { inp = root.document.createElement("input"); inp.type = "checkbox"; inp.checked = options[o.key] !== false && !!options[o.key]; }
+      else if (o.type === "range") {
+        inp = root.document.createElement("input"); inp.type = "range"; inp.min = o.min; inp.max = o.max; inp.step = o.step || 1; inp.value = String(Math.round(options[o.key] * 100)); inp.style.width = "10em";
+        valueText = root.document.createElement("span"); valueText.textContent = inp.value + (o.suffix || ""); inp.addEventListener("input", function () { valueText.textContent = inp.value + (o.suffix || ""); });
+      }
       else { inp = root.document.createElement("input"); inp.type = "number"; inp.min = 0; inp.value = options[o.key]; inp.style.width = "6em"; }
       inp.style.cssText += ";background:var(--raised,#1a2332);color:var(--ink,#e6edf5);border:1px solid var(--line-2,#33425a);border-radius:6px;padding:3px 6px;font:12px var(--mono,monospace)";
-      inp.onchange = function () { options[o.key] = o.type === "checkbox" ? inp.checked : o.type === "number" ? +inp.value : inp.value; persist(); draw(); }; w.appendChild(inp); cfg.appendChild(w);
+      inp.setAttribute("aria-label", o.label);
+      inp.onchange = function () { options[o.key] = o.type === "checkbox" ? inp.checked : o.type === "number" ? +inp.value : o.type === "range" ? +inp.value / 100 : inp.value; if (valueText) valueText.textContent = inp.value + (o.suffix || ""); updateOptionVisibility(); persist(); draw(); };
+      w.appendChild(inp); if (valueText) w.appendChild(valueText); cfg.appendChild(w); optionControls.push({ el: w, schema: o });
     });
+    updateOptionVisibility();
     if (env.autoBind !== false && !Object.keys(bindings).length && frame()) { bindings = B.autoBind(a.slots, cols()); persist(); a.slots.forEach(function (s) { if (bindings[s.role]) slots[s.role].set(bindings[s.role]); }); }
     draw();
     return {
@@ -155,5 +181,5 @@
     };
   }
 
-  RH.register({ name: "rh-panels", version: "1.0.0", deps: need.concat("rh-core"), api: { list: list, starter: starter, defaults: defaults, title: title, render: render, publish: publish, ADAPTERS: ADAPTERS } });
+  RH.register({ name: "rh-panels", version: "1.2.0", deps: need.concat("rh-core"), api: { list: list, starter: starter, defaults: defaults, title: title, render: render, publish: publish, ADAPTERS: ADAPTERS } });
 })(typeof window !== "undefined" ? window : globalThis);

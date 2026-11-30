@@ -1,5 +1,5 @@
 /*!
- * rh-chart v1.0.0  (Report Hub)
+ * rh-chart v1.2.0  (Report Hub)
  * Native-SVG charts: histogram, scatter (with OLS fit + CI band, density mode for big n), line (time/number x, rolling overlay).
  * Responsive (re-renders to container width), theme-aware (CSS variables), colorblind-safe Okabe-Ito series, tooltips,
  * downsampling (LTTB for lines, 2-D binning for scatter). Models are built as SVG strings (testable without a DOM).
@@ -9,9 +9,10 @@
  *   Chart.histogram(el, {values, bins:"fd", density:false, xLabel, unit, marks:{mean:true,median:true}, height}) -> handle
  *   Chart.scatter(el,   {x, y, group?:[labels], xLabel, yLabel, fit:true, maxPoints:5000, density:"auto"|true|false, height}) -> handle
  *   Chart.line(el,      {x, series:[{name,y}], xType:"number"|"time", xLabel, yLabel, rolling:{series:0,window:7}, maxPoints:1200, height}) -> handle
+ *   Chart.pareto(el,    {labels, values?, categories?, counts?, xLabel, yLabel, cumulativeLabel, topN, threshold, height}) -> handle
  *   handle: {redraw(), destroy(), model, caption}     caption = plain-text "how drawn" sentence
  *   Pure helpers (exported for tests/reuse): niceTicks(lo,hi,target), timeTicks(lo,hi), lttb(x,y,threshold), bin2d(x,y,nx,ny,xr,yr),
- *   histogramSvg(opts,W,H) / scatterSvg(opts,W,H) / lineSvg(opts,W,H) -> {svg, model, caption}
+ *   histogramSvg(opts,W,H) / scatterSvg(opts,W,H) / lineSvg(opts,W,H) / paretoSvg(opts,W,H) -> {svg, model, caption}
  *
  * Downsampling rules (always stated in the caption): scatter shows every k-th point when n > maxPoints (or a density grid when
  * n > 20,000 and density:"auto"); lines use Largest-Triangle-Three-Buckets (Steinarsson 2013) above maxPoints per series.
@@ -122,10 +123,11 @@
       var x0 = xs(h.edges[i]), x1 = xs(h.edges[i + 1]), y = ys(vals[i]), tip = "[" + ftoa(h.edges[i]) + ", " + ftoa(h.edges[i + 1]) + (i === nb - 1 ? "]" : ")") + " n=" + h.counts[i];
       s += "<rect data-tip='" + esc(tip) + "' x='" + n2(x0 + 0.5) + "' y='" + n2(y) + "' width='" + n2(Math.max(0.5, x1 - x0 - 1)) + "' height='" + n2(Math.max(0, H - m.b - y)) + "' rx='1.5' style='fill:" + col(0) + ";opacity:.9'/>";
     }
-    var marks = o.marks || { mean: true, median: true }, leg = [{ color: col(0), label: dens ? "Density" : "Count" }], sm = D.summarize(o.values);
-    if (marks.median && sm.n) { var xm = xs(sm.median); s += "<line x1='" + n2(xm) + "' x2='" + n2(xm) + "' y1='" + m.t + "' y2='" + (H - m.b) + "' style='stroke:" + col(1) + ";stroke-width:2'/>"; leg.push({ color: col(1), label: "Median " + ftoa(sm.median) }); }
-    if (marks.mean && sm.n) { var xa = xs(sm.mean); s += "<line x1='" + n2(xa) + "' x2='" + n2(xa) + "' y1='" + m.t + "' y2='" + (H - m.b) + "' style='stroke:" + col(5) + ";stroke-width:2;stroke-dasharray:5 4'/>"; leg.push({ color: col(5), label: "Mean " + ftoa(sm.mean), dash: 1 }); }
-    var cap = "Histogram of " + (o.xLabel || "values") + ": n=" + h.n + (h.missing ? " (" + h.missing + " missing dropped)" : "") + "; " + nb + " bins by the " + h.rule + " rule (width " + ftoa(h.width) + "), bins [a,b) with the last closed" + (dens ? "; y = density (area 1)" : "") + ".";
+    var level = o.level == null ? 0.95 : o.level, pct = Math.round(level * 100), marks = o.marks || { mean: true, median: true }, leg = [{ color: col(0), label: dens ? "Density" : "Count" }], sm = D.summarize(o.values, { level: level });
+    if (marks.median && sm.n) { var xm = xs(sm.median); s += "<line x1='" + n2(xm) + "' x2='" + n2(xm) + "' y1='" + m.t + "' y2='" + (H - m.b) + "' style='stroke:" + col(1) + ";stroke-width:2'/>"; leg.push({ color: col(1), label: "Median " + ftoa(sm.median) + " (" + pct + "% nominal CI [" + ftoa(sm.medianCI.lo) + ", " + ftoa(sm.medianCI.hi) + "], actual " + (100 * sm.medianCI.coverage).toFixed(1) + "%)" }); }
+    if (marks.mean && sm.n) { var xa = xs(sm.mean); s += "<line x1='" + n2(xa) + "' x2='" + n2(xa) + "' y1='" + m.t + "' y2='" + (H - m.b) + "' style='stroke:" + col(5) + ";stroke-width:2;stroke-dasharray:5 4'/>"; leg.push({ color: col(5), label: "Mean " + ftoa(sm.mean) + (sm.ci ? " (" + pct + "% CI [" + ftoa(sm.ci.lo) + ", " + ftoa(sm.ci.hi) + "])" : ""), dash: 1 }); }
+    var cap = "Histogram of " + (o.xLabel || "values") + ": n=" + h.n + (h.missing ? " (" + h.missing + " missing dropped)" : "") + "; " + nb + " bins by the " + h.rule + " rule (width " + ftoa(h.width) + "), bins [a,b) with the last closed" +
+      (sm.n ? "; mean and median confidence intervals requested at " + pct + "% (median actual coverage " + (100 * sm.medianCI.coverage).toFixed(1) + "%)" : "") + (dens ? "; y = density (area 1)" : "") + ".";
     return { svg: wrapSvg(W, H, cap, s), legend: legendHtml(leg), caption: cap, model: { bins: nb, histogram: h, summary: sm } };
   }
 
@@ -156,15 +158,20 @@
       how = stride > 1 ? "showing every " + stride + getOrd(stride) + " of " + k + " points (" + shown + " drawn)" : "all " + k + " points drawn";
       if (g) levels.forEach(function (lv, li) { leg.push({ color: col(li), label: String(lv) }); }); else leg.push({ color: col(0), label: "Observations" });
     }
+    var level = o.level == null ? 0.95 : o.level, pct = Math.round(level * 100);
+    var corr = k >= 3 ? D.correlation(px, py, { method: "pearson", level: level }) : null;
+    if (corr) leg.push({ color: col(5), label: "Pearson r " + ftoa(corr.r) + (corr.ci ? " [" + ftoa(corr.ci.lo) + ", " + ftoa(corr.ci.hi) + "] (" + pct + "% CI)" : "") });
     var fit = null;
     if (o.fit !== false && k >= 3) {
-      fit = D.linreg(px, py); var xa = xt.lo > xmin ? xmin : xmin, xb = xmax, steps = 40, up = [], lo = [];
+      fit = D.linreg(px, py, { level: level }); var xa = xt.lo > xmin ? xmin : xmin, xb = xmax, steps = 40, up = [], lo = [];
       for (i = 0; i <= steps; i++) { var xv = xa + (xb - xa) * i / steps, bd = fit.band(xv); up.push(n2(xs(xv)) + "," + n2(ys(bd.hi))); lo.unshift(n2(xs(xv)) + "," + n2(ys(bd.lo))); }
       s += "<polygon points='" + up.concat(lo).join(" ") + "' style='fill:var(--ink,#e6edf5);opacity:.12'/><line x1='" + n2(xs(xa)) + "' y1='" + n2(ys(fit.intercept + fit.slope * xa)) + "' x2='" + n2(xs(xb)) + "' y2='" + n2(ys(fit.intercept + fit.slope * xb)) + "' style='stroke:var(--ink,#e6edf5);stroke-width:2;stroke-dasharray:6 4'/>";
-      leg.push({ color: "var(--ink,#e6edf5)", label: "OLS slope " + ftoa(fit.slope) + " [" + ftoa(fit.ciSlope.lo) + ", " + ftoa(fit.ciSlope.hi) + "], R² " + fit.r2.toFixed(3), dash: 1 });
+      leg.push({ color: "var(--ink,#e6edf5)", label: "OLS slope " + ftoa(fit.slope) + " [" + ftoa(fit.ciSlope.lo) + ", " + ftoa(fit.ciSlope.hi) + "] (" + pct + "% CI), R² " + fit.r2.toFixed(3), dash: 1 });
     }
-    var cap = "Scatter of " + yl + " vs " + xl + ": " + how + (miss ? "; " + miss + " incomplete pairs dropped" : "") + (fit ? ". Line: ordinary least squares with shaded " + (fit.level * 100) + "% CI of the mean response (n=" + fit.n + ")." : ".");
-    return { svg: wrapSvg(W, H, cap, s), legend: legendHtml(leg), caption: cap, model: { px: px, py: py, pg: pg, pts: pts, xs: xs, ys: ys, m: m, fit: fit, density: useDens } };
+    var cap = "Scatter of " + yl + " vs " + xl + ": " + how + (miss ? "; " + miss + " incomplete pairs dropped" : "") +
+      (corr ? "; Pearson r = " + ftoa(corr.r) + (corr.ci ? " (" + pct + "% CI [" + ftoa(corr.ci.lo) + ", " + ftoa(corr.ci.hi) + "])" : "") : "") +
+      (fit ? ". Line: ordinary least squares with shaded " + pct + "% CI of the mean response (n=" + fit.n + ")." : ".");
+    return { svg: wrapSvg(W, H, cap, s), legend: legendHtml(leg), caption: cap, model: { px: px, py: py, pg: pg, pts: pts, xs: xs, ys: ys, m: m, fit: fit, correlation: corr, density: useDens } };
   }
   function getOrd(n) { var t = n % 100; if (t >= 11 && t <= 13) return "th"; return ["th", "st", "nd", "rd"][Math.min(n % 10, 4)] || "th"; }
 
@@ -200,6 +207,71 @@
     return { svg: wrapSvg(W, H, cap, s), legend: legendHtml(leg), caption: cap, model: { prepared: prepared, xs: xs, ys: ys, m: m, time: time } };
   }
 
+  /* ---------- Pareto ---------- */
+  function paretoData(labels, values) {
+    labels = labels || [];
+    values = values || null;
+    var agg = [], missing = 0, total = 0;
+    for (var i = 0; i < labels.length; i++) {
+      var lv = labels[i], label = lv === null || lv === undefined ? null : String(lv);
+      if (!label) { missing++; continue; }
+      var v = values ? +values[i] : 1;
+      if (!(v === v) || v === null || v === undefined) v = 0;
+      if (v < 0) v = 0;
+      var found = -1;
+      for (var j = 0; j < agg.length; j++) if (agg[j].label === label) { found = j; break; }
+      if (found < 0) agg.push({ label: label, value: v }); else agg[found].value += v;
+      total += v;
+    }
+    agg.sort(function (a, b) { return b.value - a.value || (a.label < b.label ? -1 : a.label > b.label ? 1 : 0); });
+    var cum = 0;
+    agg.forEach(function (d) { cum += d.value; d.cumulative = total > 0 ? cum / total * 100 : 0; d.share = total > 0 ? d.value / total * 100 : 0; });
+    return { items: agg, total: total, missing: missing };
+  }
+
+  function paretoSvg(o, W, H) {
+    var labels = o.labels || o.categories || o.category || [];
+    var values = o.values || o.counts || null;
+    var data = paretoData(labels, values);
+    var top = +o.topN;
+    if (top > 0 && data.items.length > top) data.items = data.items.slice(0, top);
+    if (!data.items.length) {
+      var empty = "No Pareto categories to display";
+      return { svg: wrapSvg(W, H, empty, "<text x='" + (W / 2) + "' y='" + (H / 2) + "' text-anchor='middle'>" + esc(empty) + "</text>"), legend: "", caption: empty + ".", model: { items: [], total: data.total, missing: data.missing } };
+    }
+    var threshold = o.threshold === undefined ? 80 : +o.threshold;
+    if (!(threshold >= 0 && threshold <= 100)) threshold = 80;
+    var ymax = Math.max.apply(null, data.items.map(function (d) { return d.value; }).concat([1e-12]));
+    var yt = niceTicks(0, ymax * 1.05, 5), xl = o.xLabel || "Category", yl = o.yLabel || (values ? "Value" : "Count"), rl = o.cumulativeLabel || "Cumulative %";
+    var m = { l: 16 + 14 + (yl ? 16 : 0) + 34, r: 54, t: 10, b: 42 + (xl ? 16 : 0), W: W, H: H };
+    var maxc = 0; yt.ticks.forEach(function (v) { var s = fmtTick(v, yt.step); if (s.length > maxc) maxc = s.length; });
+    m.l = 16 + Math.max(34, Math.round(maxc * 6.6)) + (yl ? 16 : 0);
+    var ys = lin(yt.lo, yt.hi, H - m.b, m.t), pc = lin(0, 100, H - m.b, m.t), x0 = m.l, x1 = W - m.r, plotW = x1 - x0;
+    var s = "";
+    yt.ticks.forEach(function (v) { var y = ys(v); s += "<line class='gl' x1='" + m.l + "' x2='" + x1 + "' y1='" + n2(y) + "' y2='" + n2(y) + "'/><text x='" + (m.l - 8) + "' y='" + n2(y + 4) + "' text-anchor='end'>" + esc(fmtTick(v, yt.step)) + "</text>"; });
+    [0, 25, 50, 75, 100].forEach(function (v) { var y = pc(v); s += "<text x='" + (W - m.r + 8) + "' y='" + n2(y + 4) + "' text-anchor='start'>" + v + "%</text>"; });
+    s += "<line class='ax' x1='" + m.l + "' x2='" + x1 + "' y1='" + (H - m.b) + "' y2='" + (H - m.b) + "'/><line class='ax' x1='" + m.l + "' x2='" + m.l + "' y1='" + m.t + "' y2='" + (H - m.b) + "'/><line class='ax' x1='" + x1 + "' x2='" + x1 + "' y1='" + m.t + "' y2='" + (H - m.b) + "'/>";
+    var ty = pc(threshold); s += "<line x1='" + m.l + "' x2='" + x1 + "' y1='" + n2(ty) + "' y2='" + n2(ty) + "' style='stroke:" + col(1) + ";stroke-width:1.5;stroke-dasharray:5 4'/>";
+    var bw = plotW / data.items.length, gap = Math.min(4, bw * 0.18), linePts = [];
+    data.items.forEach(function (d, i) {
+      var bx = x0 + i * bw, barW = Math.max(1, bw - gap * 2), y = ys(d.value), tip = d.label + ": " + ftoa(d.value) + " (" + d.share.toFixed(1) + "%), cumulative " + d.cumulative.toFixed(1) + "%";
+      s += "<rect data-tip='" + esc(tip) + "' x='" + n2(bx + gap) + "' y='" + n2(y) + "' width='" + n2(barW) + "' height='" + n2(Math.max(0, H - m.b - y)) + "' rx='1.5' style='fill:" + col(0) + ";opacity:.88'/>";
+      var cx = bx + bw / 2; linePts.push([cx, pc(d.cumulative)]);
+      var label = d.label.length > 14 ? d.label.slice(0, 13) + "…" : d.label;
+      s += "<text x='" + n2(cx) + "' y='" + (H - m.b + 16) + "' text-anchor='end' transform='rotate(-35 " + n2(cx) + " " + (H - m.b + 16) + ")'>" + esc(label) + "</text>";
+    });
+    var path = "";
+    linePts.forEach(function (p, i) { path += (i ? "L" : "M") + n2(p[0]) + " " + n2(p[1]) + " "; s += "<circle data-tip='" + esc(data.items[i].label + ": cumulative " + data.items[i].cumulative.toFixed(1) + "%") + "' cx='" + n2(p[0]) + "' cy='" + n2(p[1]) + "' r='3.5' style='fill:" + col(1) + ";stroke:var(--panel,#121923);stroke-width:1.5'/>"; });
+    s += "<path d='" + path.trim() + "' style='fill:none;stroke:" + col(1) + ";stroke-width:2.2;stroke-linejoin:round'/>";
+    if (xl) s += "<text x='" + n2((m.l + x1) / 2) + "' y='" + (H - 4) + "' text-anchor='middle'>" + esc(xl) + "</text>";
+    if (yl) s += "<text transform='rotate(-90 12 " + n2((m.t + H - m.b) / 2) + ")' x='12' y='" + n2((m.t + H - m.b) / 2) + "' text-anchor='middle'>" + esc(yl) + "</text>";
+    s += "<text transform='rotate(-90 " + (W - 4) + " " + n2((m.t + H - m.b) / 2) + ")' x='" + (W - 4) + "' y='" + n2((m.t + H - m.b) / 2) + "' text-anchor='middle'>" + esc(rl) + "</text>";
+    var leg = [{ color: col(0), label: values ? yl : "Count" }, { color: col(1), label: rl + " (target " + threshold + "%)", dash: 1 }];
+    var cap = "Pareto chart of " + xl.toLowerCase() + ": " + data.items.length + " categories shown" + (top > 0 && data.items.length === top && labels.length > top ? " (top " + top + ")" : "") + ", ordered by descending " + (values ? yl : "count") + "; cumulative percentage uses a total of " + ftoa(data.total) +
+      "; " + threshold + "% reference line" + (data.missing ? "; " + data.missing + " missing categories dropped" : "") + ".";
+    return { svg: wrapSvg(W, H, cap, s), legend: legendHtml(leg), caption: cap, model: { items: data.items, total: data.total, missing: data.missing, threshold: threshold } };
+  }
+
   /* ---------- DOM mounting ---------- */
   function mount(el, opts, build, wireFn) {
     injectCss();
@@ -225,6 +297,7 @@
   function svgPoint(box, e) { var svg = box.querySelector("svg"), r = svg.getBoundingClientRect(), vb = svg.viewBox.baseVal; return { x: (e.clientX - r.left) / r.width * vb.width, y: (e.clientY - r.top) / r.height * vb.height }; }
 
   function histogram(el, o) { return mount(el, o, histogramSvg, null); }
+  function pareto(el, o) { return mount(el, o, paretoSvg, null); }
   function scatter(el, o) {
     return mount(el, o, scatterSvg, function (box, res, tip) {
       var mo = res.model; box._custom = true;
@@ -257,7 +330,7 @@
     });
   }
 
-  RH.register({ name: "rh-chart", version: "1.0.0", deps: ["rh-core", "rh-describe"],
-    api: { histogram: histogram, scatter: scatter, line: line, niceTicks: niceTicks, timeTicks: timeTicks, lttb: lttb, bin2d: bin2d, rollMean: rollMean,
-           histogramSvg: histogramSvg, scatterSvg: scatterSvg, lineSvg: lineSvg, injectCss: injectCss, CSS: CSS } });
+  RH.register({ name: "rh-chart", version: "1.2.0", deps: ["rh-core", "rh-describe"],
+    api: { histogram: histogram, scatter: scatter, line: line, pareto: pareto, niceTicks: niceTicks, timeTicks: timeTicks, lttb: lttb, bin2d: bin2d, rollMean: rollMean, paretoData: paretoData,
+           histogramSvg: histogramSvg, scatterSvg: scatterSvg, lineSvg: lineSvg, paretoSvg: paretoSvg, injectCss: injectCss, CSS: CSS } });
 })(typeof window !== "undefined" ? window : globalThis);

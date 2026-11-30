@@ -1,5 +1,5 @@
 /*!
- * rh-calendar v1.0.0  (Report Hub)
+ * rh-calendar v1.1.0  (Report Hub)
  * Month / week calendar for upcoming events or for visualising data by day (heat map).
  * All dates are epoch ms UTC, matching rh-ingest/rh-frame datetime columns; days are UTC days.
  * Dependencies: rh-core. Optional: rh-frame (fromFrame), rh-values (number formatting), rh-panels (adds the "rh-calendar" panel).
@@ -120,8 +120,8 @@
     ".rh-cal .bar{display:flex;align-items:center;gap:6px;margin-bottom:8px;flex-wrap:wrap}.rh-cal .bar h3{font:600 14px var(--sans,system-ui);margin:0 auto 0 6px}" +
     ".rh-cal button{background:var(--raised,#1a2332);color:var(--ink,#e6edf5);border:1px solid var(--line-2,#33425a);border-radius:6px;padding:3px 9px;font:12px var(--mono,monospace);cursor:pointer}" +
     ".rh-cal button[aria-pressed=true]{border-color:var(--accent,#2dd4bf);color:var(--accent,#2dd4bf)}.rh-cal button:focus-visible,.rh-cal .cell:focus-visible{outline:2px solid var(--accent,#2dd4bf);outline-offset:-2px}" +
-    ".rh-cal .grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border:1px solid var(--line,#243044);border-radius:8px;overflow:hidden}" +
-    ".rh-cal .wd{font:10px var(--mono,monospace);text-transform:uppercase;letter-spacing:.08em;color:var(--muted,#93a3b8);padding:5px 6px;border-bottom:1px solid var(--line,#243044)}" +
+    ".rh-cal .grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border:1px solid var(--line,#243044);border-radius:8px;max-height:70vh;max-height:min(70vh,640px);overflow:auto;overscroll-behavior:contain}" +
+    ".rh-cal .wd{position:sticky;top:0;z-index:2;background:var(--panel,#121923);font:10px var(--mono,monospace);text-transform:uppercase;letter-spacing:.08em;color:var(--muted,#93a3b8);padding:5px 6px;border-bottom:1px solid var(--line,#243044)}" +
     ".rh-cal .row{display:contents}.rh-cal .cell{position:relative;min-height:72px;padding:4px 6px;border-top:1px solid var(--line,#243044);border-left:1px solid var(--line,#243044);cursor:pointer;overflow:hidden}" +
     ".rh-cal.week .cell{min-height:180px}.rh-cal .cell.out{color:var(--faint,#5e6e84)}.rh-cal .cell.today .dn{background:var(--accent,#2dd4bf);color:#000;border-radius:10px;padding:0 6px}" +
     ".rh-cal .cell.sel{box-shadow:inset 0 0 0 2px var(--accent,#2dd4bf)}.rh-cal .heat{position:absolute;inset:0;background:var(--s1,#56b4e9);pointer-events:none}.rh-cal .cell.out .heat{opacity:.18!important}.rh-cal .cell>*:not(.heat){position:relative}" +
@@ -253,7 +253,7 @@
   };
   var P = RH.get("rh-panels"); if (P && P.ADAPTERS && !P.ADAPTERS["rh-calendar"]) P.ADAPTERS["rh-calendar"] = ADAPTER;
 
-  RH.register({ name: "rh-calendar", version: "1.0.0", deps: ["rh-core"], api: {
+  RH.register({ name: "rh-calendar", version: "1.1.0", deps: ["rh-core"], api: {
     dayKey: dayKey, startOfDay: startOfDay, addDays: addDays, addMonths: addMonths, weekStart: weekStart, range: range, bucket: bucket, aggregate: aggregate,
     intensity: intensity, upcoming: upcoming, fromFrame: fromFrame, anchorFor: anchorFor, render: render, injectCss: injectCss, ADAPTER: ADAPTER, CSS: CSS } });
 })(typeof window !== "undefined" ? window : globalThis);

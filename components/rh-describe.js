@@ -1,5 +1,5 @@
 /*!
- * rh-describe v1.0.0  (Report Hub)
+ * rh-describe v1.1.0  (Report Hub)
  * Summary statistics with confidence intervals, group summaries, histogram binning (NumPy rules),
  * correlation (Pearson, Spearman) and simple linear regression with CIs. Every result carries a `how` string
  * and assumption flags so the report can say how it was computed.
@@ -157,16 +157,16 @@
 
   function fmt(x, d) { if (x === undefined || x === null || x !== x) return "–"; var a = Math.abs(x); if (a !== 0 && (a >= 1e7 || a < 1e-4)) return x.toExponential(2); return x.toFixed(d == null ? (a >= 100 ? 1 : a >= 10 ? 2 : 3) : d); }
   function renderTable(el, rows, o) {
-    o = o || {}; var u = o.unit ? " (" + esc(o.unit) + ")" : "";
-    var h = "<div class='scroll'><table><thead><tr><th>" + esc(o.groupLabel || "Group") + "</th><th class='n'>n</th><th class='n'>Mean" + u + "</th><th class='n'>95% CI (mean)</th><th class='n'>Median</th><th class='n'>95% CI (median)</th><th class='n'>SD</th><th class='n'>Skew</th><th class='n'>Outliers</th></tr></thead><tbody>";
+    o = o || {}; var u = o.unit ? " (" + esc(o.unit) + ")" : "", level = o.level == null ? (rows[0] && rows[0].level) || 0.95 : o.level, pct = Math.round(level * 100);
+    var h = "<div class='scroll'><table><thead><tr><th>" + esc(o.groupLabel || "Group") + "</th><th class='n'>n</th><th class='n'>Mean" + u + "</th><th class='n'>" + pct + "% CI (mean)</th><th class='n'>Median</th><th class='n'>" + pct + "% nominal CI (median)</th><th class='n'>SD</th><th class='n'>Skew</th><th class='n'>Outliers</th></tr></thead><tbody>";
     rows.forEach(function (s) {
       h += "<tr><td>" + esc(s.group === undefined ? (o.valueLabel || "All") : s.group) + "</td><td class='n'>" + s.n + "</td><td class='n'>" + fmt(s.mean) + "</td><td class='n'>" + (s.ci ? "[" + fmt(s.ci.lo) + ", " + fmt(s.ci.hi) + "]" : "–") +
-        "</td><td class='n'>" + fmt(s.median) + "</td><td class='n'>" + (s.medianCI ? "[" + fmt(s.medianCI.lo) + ", " + fmt(s.medianCI.hi) + "]" : "–") + "</td><td class='n'>" + fmt(s.sd) + "</td><td class='n'>" + fmt(s.skew, 2) + "</td><td class='n'>" + (s.outliers === undefined ? "–" : s.outliers) + "</td></tr>";
+        "</td><td class='n'>" + fmt(s.median) + "</td><td class='n'>" + (s.medianCI ? "[" + fmt(s.medianCI.lo) + ", " + fmt(s.medianCI.hi) + "]" + (s.medianCI.coverage == null ? "" : " · actual " + (100 * s.medianCI.coverage).toFixed(1) + "%") : "–") + "</td><td class='n'>" + fmt(s.sd) + "</td><td class='n'>" + fmt(s.skew, 2) + "</td><td class='n'>" + (s.outliers === undefined ? "–" : s.outliers) + "</td></tr>";
     });
     el.innerHTML = h + "</tbody></table></div>";
   }
   function renderChips(el, chips) { el.innerHTML = "<div class='chips'>" + chips.map(function (c) { return "<span class='chip " + (c.level === "info" ? "" : c.level) + "'>" + esc(c.text) + "</span>"; }).join("") + "</div>"; }
 
-  RH.register({ name: "rh-describe", version: "1.0.0", deps: ["rh-core", "rh-math"],
+  RH.register({ name: "rh-describe", version: "1.1.0", deps: ["rh-core", "rh-math"],
     api: { summarize: summarize, byGroup: byGroup, histogram: histogram, correlation: correlation, linreg: linreg, rank: rank, assumptionChips: assumptionChips, renderTable: renderTable, renderChips: renderChips, fmt: fmt } });
 })(typeof window !== "undefined" ? window : globalThis);

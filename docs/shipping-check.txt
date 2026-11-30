@@ -1,5 +1,5 @@
 Report Hub shipping check
-Scanned 38 files (3996 KB of source) for: external URLs, CDN references, <link>, @import, ES imports, network APIs (fetch/XHR/WebSocket/beacon/importScripts),
+Scanned 38 files (4037 KB of source) for: external URLs, CDN references, <link>, @import, ES imports, network APIs (fetch/XHR/WebSocket/beacon/importScripts),
 eval/new Function/document.write, Workers from URL strings, and any <script src>/<a href>/<img src>... other than sibling package files (manifest.js, data/*.rhdata.js).
 Allowed: the SVG XML namespace identifier http://www.w3.org/2000/svg (an identifier, never requested).
 

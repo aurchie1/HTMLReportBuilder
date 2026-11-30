@@ -213,7 +213,7 @@
     var Pa = RH.get("rh-paste");
     if (Pa) {
       var pasted = function (file) { n++; go(file, "pasted " + (n > 1 ? n : "source")); $("src-paste-wrap").open = false; ctl.srcPaste.setText(""); };
-      Pa.listen(dz, pasted); ctl.srcPaste = Pa.box($("src-paste"), { onData: pasted, label: "Copy cells in Excel and paste them here to add them as another source." });
+      Pa.listen(dz, pasted); ctl.srcPaste = Pa.box($("src-paste"), { onData: pasted, label: "Type or paste CSV, TSV, or JSON here to add it as another source." });
     } else $("src-paste-wrap").hidden = true;
   })();
 

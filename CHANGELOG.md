@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Histograms, scatter, KPI, and summary-table estimates now have per-model 80–99% confidence controls; intervals recalculate and report their confidence level, with actual median-interval coverage shown. Calendar grids scroll when tall, with weekday headings kept visible.
+- Data entry accepts editable CSV, TSV, and JSON text, with validation, live row/column counts, and JSON formatting before ingest.
+
 ## 1.0.0 - 2026-11-27
 
 First release of Report Hub (released from the `greedy` branch).

@@ -1,6 +1,6 @@
 // Node runner: node tests/test_paste.js   (DOM section needs jsdom; skipped with a note if missing)
 const fs = require("fs"), vm = require("vm"), path = require("path"), assert = require("assert");
-const dir = path.join(__dirname, "..", "components"), FILES = ["rh-core.js", "rh-paste.js"];
+const dir = path.join(__dirname, "..", "components"), FILES = ["rh-core.js", "rh-worker.js", "rh-ingest.js", "rh-paste.js"];
 for (const f of FILES) vm.runInThisContext(fs.readFileSync(path.join(dir, f), "utf8"), { filename: f });
 const RH = globalThis.RH, P = RH.get("rh-paste");
 
@@ -29,6 +29,25 @@ const RH = globalThis.RH, P = RH.get("rh-paste");
   assert.strictEqual(P.parse("a,b\n1,2\n3,4").delimiter, ",");
   assert.strictEqual(P.parse("a;b\n1;2").delimiter, ";");
   assert.deepStrictEqual(P.toTable("only\nx\ny").rows, [["x"], ["y"]]);
+  assert.strictEqual(P.toTable("a,b\n1,2", { format: "csv" }).delimiter, ",");
+  assert.strictEqual(P.toTable("a,b\n1,2", { format: "tsv" }).delimiter, "\t");
+
+  const json = '[{"name":"East","sales":1200,"extra":{"active":true}},{"name":"West","sales":900}]';
+  t = P.toTable(json);
+  assert.deepStrictEqual(t.names, ["name", "sales", "extra"]);
+  assert.deepStrictEqual(t.rows, [["East", "1200", '{"active":true}'], ["West", "900", ""]]);
+  assert.strictEqual(t.delimiter, "json");
+  assert.deepStrictEqual(P.toTable('{"data":[{"x":1},{"y":2}]}').names, ["x", "y"]);
+  const jr = P.toFile(json, { format: "json" });
+  assert.strictEqual(jr.file.name, "pasted.json");
+  assert.strictEqual(await jr.file.text(), json);
+  const ingested = await RH.get("rh-ingest").load(jr.file, {});
+  assert.strictEqual(ingested.meta.rows, 2);
+  assert.deepStrictEqual(ingested.columns.map(c => c.name), ["name", "sales", "extra"]);
+  assert.deepStrictEqual(Array.from(ingested.columns[1].data), [1200, 900]);
+  assert.throws(() => P.toTable('{"x":'), /Invalid JSON/);
+  assert.throws(() => P.toFile('[{"x":1}]', { format: "csv" }), /Only a header row/);
+  assert.throws(() => P.toFile('[1,2]', { format: "json" }), /array of objects/);
 
   // blank rows dropped, trailing empty columns trimmed, ragged rows padded, blank/duplicate headers named
   t = P.toTable("a\t\ta\t\t\n1\t2\t3\t\t\n\t\t\t\t\n4\n");
@@ -58,7 +77,7 @@ const RH = globalThis.RH, P = RH.get("rh-paste");
   for (const f of FILES) w.eval(fs.readFileSync(path.join(dir, f), "utf8"));
   const WP = w.RH.get("rh-paste"), el = w.document.getElementById("b"), got = [];
   const h = WP.box(el, { onData: (file, tb) => got.push([file.name, tb.names.length, tb.rows.length]) });
-  const ta = el.querySelector("textarea"), use = el.querySelector("[data-k=use]"), st = el.querySelector(".st"), hdr = el.querySelector("[data-k=hdr]");
+  const ta = el.querySelector("textarea"), use = el.querySelector("[data-k=use]"), st = el.querySelector(".st"), hdr = el.querySelector("[data-k=hdr]"), fmt = el.querySelector("[data-k=format]");
   assert.ok(use.disabled);
   ta.value = "Name\tQty\nA\t1,000\nB\t2\n"; ta.dispatchEvent(new w.Event("input"));
   assert.ok(!use.disabled); assert.match(st.textContent, /^2 rows × 2 columns · tab-separated · 1 formatted numbers cleaned$/);
@@ -68,6 +87,12 @@ const RH = globalThis.RH, P = RH.get("rh-paste");
   use.click(); assert.deepStrictEqual(got.pop(), ["pasted.csv", 2, 2]);
   ta.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Enter", ctrlKey: true })); assert.strictEqual(got.length, 1);   // Ctrl+Enter submits
   h.setText("Name\tQty\n"); use.click(); assert.strictEqual(got.length, 1);               // header only: disabled, nothing sent
+  fmt.value = "json"; fmt.dispatchEvent(new w.Event("change"));
+  h.setText('[{"name":"A","qty":1}]'); assert.ok(!use.disabled); assert.match(st.textContent, /^1 row × 2 columns · JSON$/);
+  el.querySelector("[data-k=pretty]").click(); assert.match(ta.value, /^\[\n  \{/);
+  use.click(); assert.deepStrictEqual(got.pop(), ["pasted.json", 2, 1]);
+  h.setText('{"name":'); assert.ok(use.disabled); assert.match(el.querySelector(".warn").textContent, /Invalid JSON/);
+  fmt.value = "auto"; fmt.dispatchEvent(new w.Event("change"));
   el.querySelector("[data-k=clear]").click(); assert.strictEqual(ta.value, ""); assert.ok(use.disabled);
   h.setText("<img src=x onerror=alert(1)>\tb\n1\t2"); assert.ok(!el.querySelector("img"));  // pasted text never becomes markup
 

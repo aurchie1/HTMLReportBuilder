@@ -89,6 +89,9 @@ const key = (target, k) => target.dispatchEvent(new w.KeyboardEvent("keydown", {
 const cell = (t) => el.querySelector(".cell[data-t='" + t + "']");
 const h = WC.render(el, { events: evs.concat([{ start: D("2026-11-24T10:00:00"), title: "c", category: "Eng" }, { start: D("2026-11-24T11:00:00"), title: "<img src=x onerror=alert(1)>" }]),
   date: D("2026-11-24"), now, showUpcoming: true, onSelect: (t, es) => picked.push([t, es.length]), onView: v => views.push(v) });
+const calCss = w.document.getElementById("rh-calendar-css").textContent;
+assert.match(calCss, /\.rh-cal \.grid\{[^}]*max-height:min\(70vh,640px\);overflow:auto/);
+assert.match(calCss, /\.rh-cal \.wd\{position:sticky/);
 assert.strictEqual(el.querySelectorAll(".cell").length, 42);                      // Nov 1 2026 is a Sunday: Mon-start grid Oct 26 .. Dec 6
 assert.strictEqual(el.querySelector("h3").textContent, "November 2026");
 assert.strictEqual(el.querySelector(".cell.today").getAttribute("data-t"), String(D("2026-11-27")));

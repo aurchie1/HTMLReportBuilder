@@ -101,6 +101,17 @@ function runM4Tests(RH, win) {
     var pn = panelEl("histogram-1"), sel = Array.prototype.filter.call(pn.querySelectorAll("select"), function (s) { return Array.prototype.some.call(s.options, function (o) { return o.value === "sturges"; }); })[0]; sel.value = "sturges"; sel.dispatchEvent(new win.Event("change", { bubbles: true }));
     ok(/sturges rule/.test(pn.textContent), "caption should name the sturges rule"); eq(grid.getLayout().filter(function (p) { return p.id === "histogram-1"; })[0].options.bins, "sturges");
   });
+  t("confidence level controls recompute and persist each supported model's intervals", function () {
+    var hp = panelEl("histogram-1"), hi = hp.querySelector("input[type=range]"); hi.value = "80"; hi.dispatchEvent(new win.Event("change", { bubbles: true }));
+    eq(grid.getLayout().filter(function (p) { return p.id === "histogram-1"; })[0].options.level, 0.8); ok(/80%/.test(hp.textContent), "histogram interval label not updated");
+    var kp = panelEl("kpi-1"), ki = kp.querySelector("input[type=range]"); ok(ki, "KPI confidence control missing");
+    ki.value = "80"; ki.dispatchEvent(new win.Event("change", { bubbles: true }));
+    eq(grid.getLayout().filter(function (p) { return p.id === "kpi-1"; })[0].options.level, 0.8); ok(/80% CI/.test(kp.textContent), "KPI interval label not updated");
+    var sp = panelEl("scatter-1"), si = sp.querySelector("input[type=range]"); si.value = "85"; si.dispatchEvent(new win.Event("change", { bubbles: true }));
+    eq(grid.getLayout().filter(function (p) { return p.id === "scatter-1"; })[0].options.level, 0.85); ok(/85% CI/.test(sp.textContent), "scatter interval label not updated");
+    var id = grid.add({ component: "rh-describe-table" }), tp = panelEl(id), ti = tp.querySelector("input[type=range]"); ti.value = "90"; ti.dispatchEvent(new win.Event("change", { bubbles: true }));
+    eq(grid.getLayout().filter(function (p) { return p.id === id; })[0].options.level, 0.9); ok(/90% CI \(mean\)/.test(tp.textContent), "summary interval label not updated"); ok(/actual \d+\.\d%/.test(tp.textContent), "median's achieved coverage is not shown");
+  });
   t("narrative: dropping a value chip inserts {{token}}, resolved text updates live, template persists in layout options", function () {
     grid.add({ component: "rh-narrative" }); var pn = panelEl("narrative-1"), viz = pn.querySelector(".rh-body").children[1], h = viz.__narr; ok(h, "narrative handle exposed");
     B.acceptValues(viz, function (path, spec) { h.insertToken(path, spec); }); B.valueChips(valEl, [{ path: "wait_min.median", label: "median wait", spec: "n1" }]);
