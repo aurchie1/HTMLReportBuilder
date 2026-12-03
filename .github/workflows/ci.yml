@@ -13,16 +13,19 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  NODE_PATH: ${{ github.workspace }}/node_modules
+
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 22   # node:sqlite (tools/refresh_sqlite.js) needs 22.5+
+          node-version: 22   # node:sqlite (tools/refresh_sqlite.js, e2e sqlite test) needs 22.5+
 
       - name: Install dev-only test deps (never shipped)
         run: npm install --no-save --no-audit --no-fund jsdom fake-indexeddb
@@ -40,13 +43,6 @@ jobs:
           done
           exit $fail
 
-      - name: DOM + e2e suites
-        working-directory: tests
-        run: |
-          set -e
-          node dom_m4.node.js ..
-          node e2e_m5.node.js ..
-
       - name: Build + zero-dependency shipping gate
         working-directory: build
         run: |
@@ -57,6 +53,14 @@ jobs:
       - name: Committed hub.html / SampleReport match a fresh build
         continue-on-error: ${{ github.ref != 'refs/heads/main' }}
         run: git diff --exit-code --stat -- hub.html reports
+
+      - name: DOM + e2e suites (against the fresh build)
+        working-directory: tests
+        run: |
+          set -e
+          node dom_m4.node.js ..
+          node dom_m4_demo.node.js ..
+          node e2e_m5.node.js ..
 
       - name: Upload build output
         if: always()
