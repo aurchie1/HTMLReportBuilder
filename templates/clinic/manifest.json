@@ -1,0 +1,7 @@
+{
+  "name": "Clinic",
+  "description": "Wait times by clinic and patient volume",
+  "title": "Clinic wait-time analysis",
+  "dataId": "clinic",
+  "cleaning": [{ "op": "dedupe" }, { "op": "dropna", "cols": ["wait_min"] }]
+}
