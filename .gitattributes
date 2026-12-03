@@ -1,0 +1,5 @@
+* text=auto eol=lf
+tests/data_m2_crlf.csv -text
+*.db binary
+*.wasm binary
+*.png binary
