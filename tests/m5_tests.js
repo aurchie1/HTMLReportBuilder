@@ -38,7 +38,7 @@ async function runM5Tests(ctx) {
   await t("starter layout: valid manifest, unique ids, bindings reference real columns; degrades without datetime/category/second numeric", function () {
     var cols = [{ name: "ts", type: "datetime" }, { name: "clinic", type: "category" }, { name: "volume", type: "int" }, { name: "wait_min", type: "float" }], s = P.starter(cols), m = Cfg.defaults({ title: "s" }); m.summary = s.summary; m.layout = s.layout; var v = Cfg.validate(m); ok(v.ok, v.errors.join("; "));
     var names = cols.map(function (c) { return c.name; }); s.summary.concat(s.layout).forEach(function (p) { Object.keys(p.bindings).forEach(function (k) { [].concat(p.bindings[k]).forEach(function (n) { ok(names.indexOf(n) >= 0, p.id + "." + k + " -> " + n); }); }); });
-    eq(s.layout.map(function (p) { return p.component; }), ["rh-histogram", "rh-scatter", "rh-line", "rh-describe-table"]); eq(s.layout[1].bindings, { x: "volume", y: "wait_min", group: "clinic" });
+    eq(s.layout.map(function (p) { return p.component; }), ["rh-histogram", "rh-scatter", "rh-pareto", "rh-line", "rh-describe-table"]); eq(s.layout[1].bindings, { x: "volume", y: "wait_min", group: "clinic" });
     var s2 = P.starter([{ name: "id", type: "int" }, { name: "score", type: "float" }]); eq(s2.layout.map(function (p) { return p.component; }), ["rh-histogram", "rh-describe-table"]); eq(s2.layout[0].bindings.value, "score", "id-like column avoided"); eq(P.starter([{ name: "t", type: "text" }]), { summary: [], layout: [] });
   });
   await t("export/assemble: deterministic, neutralises </script and <!-- inside embedded text, keeps single boot", function () {
