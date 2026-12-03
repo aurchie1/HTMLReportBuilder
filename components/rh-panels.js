@@ -1,5 +1,5 @@
 /*!
- * rh-panels v1.2.0  (Report Hub)
+ * rh-panels v1.3.0  (Report Hub)
  * Component adapters that connect the grid and the binding slots to the analysis/chart components. Each adapter declares its
  * slots (what columns it needs, by type), options, and how to draw. Also publishes statistics to rh-values so narrative tokens
  * (and drag-in value chips) always have something to point at.
@@ -11,7 +11,8 @@
  *   Panels.defaults(component)          -> {span, options, bindings:{}}   (for Grid.mount defaults)
  *   Panels.title(panel)                 -> display title
  *   Panels.render(panel, body, api, env) -> {refresh(), destroy()}        (pass as Grid.mount render)
- *        env: {getFrame:()=>Frame|null, columns:()=>[{name,type}], autoBind:true}
+ *        env: {getFrame:(exceptCol?)=>Frame|null, columns:()=>[{name,type}], autoBind:true}
+ *        adapter.filterBy: slot role whose bound column is exempt from cross-panel filters (passed to env.getFrame)
  *   Panels.publish(frame, valueCol, xCol?) -> publishes <col>.n/.mean/.meanCI/.median/.medianCI/.sd/.skew and <y>~<x>.rho/.slope/...
  *   Panels.ADAPTERS
  * Binding rules: slots filled by drag-drop or select; required slots empty => the panel shows what is missing instead of a blank chart.
@@ -47,7 +48,7 @@
       draw: function (el, c) { publish(c.frame, c.bindings.value); var b = c.options.bins; return C.histogram(el, { values: colData(c.frame, c.bindings.value), bins: /^\d+$/.test(b) ? +b : b, density: !!c.options.density, level: c.options.level, xLabel: c.bindings.value }); }
     },
     "rh-pareto": {
-      label: "Pareto", desc: "sorted categories with cumulative percentage", span: 12,
+      label: "Pareto", desc: "sorted categories with cumulative percentage", span: 12, filterBy: "category",
       slots: [{ role: "category", label: "Category", accept: ["category", "bool"], required: true }, { role: "value", label: "Value", accept: ["numeric"] }],
       options: { topN: 10, threshold: 80 },
       schema: [{ key: "topN", label: "top categories (0=all)", type: "number" }, { key: "threshold", label: "cumulative target %", type: "number" }],
@@ -63,6 +64,24 @@
       options: { fit: true, level: 0.95 },
       schema: [{ key: "fit", label: "fit line", type: "checkbox" }, { key: "level", label: "confidence level · higher widens intervals", type: "range", min: 80, max: 99, suffix: "%" }],
       draw: function (el, c) { var b = c.bindings; publish(c.frame, b.y, b.x); return C.scatter(el, { x: colData(c.frame, b.x), y: colData(c.frame, b.y), group: b.group ? groupLabels(c.frame, b.group) : undefined, xLabel: b.x, yLabel: b.y, fit: c.options.fit !== false, level: c.options.level }); }
+    },
+    "rh-box": {
+      label: "Box plot", desc: "quartiles, whiskers, outliers by group", span: 6, filterBy: "group",
+      slots: [{ role: "value", label: "Value", accept: ["numeric"], required: true }, { role: "group", label: "Group by", accept: ["category", "bool"] }],
+      options: { whisker: "1.5" },
+      schema: [{ key: "whisker", label: "whisker reach (×IQR)", type: "select", choices: ["1.5", "2", "3"] }],
+      draw: function (el, c) {
+        var b = c.bindings, v = b.value; publish(c.frame, v);
+        var h = C.box(el, { values: Array.from(colData(c.frame, v)), group: b.group ? groupLabels(c.frame, b.group) : undefined, xLabel: b.group || "", yLabel: v, whisker: +c.options.whisker || 1.5 }), it = h.model.items;
+        if (it.length === 1 && it[0].n) {
+          var g = it[0];
+          V.set(v + ".q1", g.q1, { label: "Q1 " + v, how: "linear-interpolated" });
+          V.set(v + ".q3", g.q3, { label: "Q3 " + v, how: "linear-interpolated" });
+          V.set(v + ".iqr", g.q3 - g.q1, { label: "IQR " + v, how: "Q3 − Q1" });
+          V.set(v + ".outliers", g.out.length, { label: "Outliers " + v, how: "beyond " + h.model.k + "×IQR" });
+        }
+        return h;
+      }
     },
     "rh-line": {
       label: "Line / trend", desc: "time or ordered x, rolling mean", span: 12,
@@ -101,6 +120,14 @@
         return { destroy: function () { el.innerHTML = ""; } };
       }
     },
+    "rh-profile": {
+      label: "Data profile", desc: "per-column quality: types, missing, uniques", span: 12, slots: [], options: {}, schema: [], noConfig: true,
+      draw: function (el, c) {
+        var Pr = RH.get("rh-profile"); if (!Pr) throw new Error("rh-profile is not in this build");
+        el.innerHTML = ""; Pr.renderQuality(el, Pr.profile(c.frame));
+        return { destroy: function () { el.innerHTML = ""; } };
+      }
+    },
     "rh-narrative": {
       label: "Narrative", desc: "editable text with live {{tokens}}", span: 12, slots: [], options: { template: "" }, schema: [], noConfig: true,
       draw: function (el, c) { var h = N.render(el, { title: "Narrative", template: c.options.template, onChange: function (t) { c.setOptions({ template: t }); } }); el.__narr = h; return h; }
@@ -134,7 +161,7 @@
     var a = ADAPTERS[panel.component], inst = null, bindings = Object.assign({}, panel.bindings), options = Object.assign({}, a && a.options, panel.options), slots = {};
     if (!a) { body.textContent = "Unknown component: " + panel.component; return null; }
     var cfg = root.document.createElement("div"), viz = root.document.createElement("div"); cfg.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;align-items:flex-start"; body.appendChild(cfg); body.appendChild(viz);
-    function frame() { return env.getFrame ? env.getFrame() : null; }
+    function frame() { return env.getFrame ? env.getFrame(a.filterBy ? bindings[a.filterBy] : undefined) : null; }
     function cols() { return env.columns ? env.columns() : []; }
     var lastSaved = JSON.stringify([panel.bindings || {}, panel.options || {}]);
     function persist() { var now = JSON.stringify([bindings, options]); if (now === lastSaved) return; lastSaved = now; api.update(panel.id, { bindings: Object.assign({}, bindings), options: Object.assign({}, options) }); }   // only real changes mark a report dirty
@@ -181,5 +208,5 @@
     };
   }
 
-  RH.register({ name: "rh-panels", version: "1.2.0", deps: need.concat("rh-core"), api: { list: list, starter: starter, defaults: defaults, title: title, render: render, publish: publish, ADAPTERS: ADAPTERS } });
+  RH.register({ name: "rh-panels", version: "1.3.0", deps: need.concat("rh-core"), api: { list: list, starter: starter, defaults: defaults, title: title, render: render, publish: publish, ADAPTERS: ADAPTERS } });
 })(typeof window !== "undefined" ? window : globalThis);
