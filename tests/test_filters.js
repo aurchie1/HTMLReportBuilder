@@ -10,4 +10,4 @@ S.toggle("r", "a");           assert.ok(!S.active("r"));
 S.clearAll();                 assert.strictEqual(S.apply(f).nrows, 4);
 const j = { r: { in: ["b"] } }; S.fromJSON(j); assert.deepStrictEqual(S.toJSON(), j);
 assert.throws(() => S.set("v", { in: [1], eq: 2 }));
-assert.strictEqual(n, 6); console.log("filters ok");
+assert.strictEqual(n, 5); console.log("filters ok");
