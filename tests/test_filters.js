@@ -1,0 +1,13 @@
+const assert = require("assert");
+["rh-core", "rh-frame", "rh-filters"].forEach(n => require("../components/" + n + ".js"));
+const RH = globalThis.RH, F = RH.get("rh-frame"), S = RH.get("rh-filters").create();
+const f = F.fromObject({ r: ["a", "b", "a", null], v: [1, 5, 9, 3] }, { r: "category", v: "int" });
+let n = 0; S.subscribe(() => n++);
+S.toggle("r", "a");           assert.strictEqual(S.apply(f).nrows, 2);
+S.set("v", { range: [5, null] }); assert.strictEqual(S.apply(f).nrows, 1);
+assert.strictEqual(S.apply(f, { except: "v" }).nrows, 2);
+S.toggle("r", "a");           assert.ok(!S.active("r"));
+S.clearAll();                 assert.strictEqual(S.apply(f).nrows, 4);
+const j = { r: { in: ["b"] } }; S.fromJSON(j); assert.deepStrictEqual(S.toJSON(), j);
+assert.throws(() => S.set("v", { in: [1], eq: 2 }));
+assert.strictEqual(n, 5); console.log("filters ok");

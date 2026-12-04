@@ -31,7 +31,7 @@ const txt = u8 => Buffer.from(u8).toString("utf8");
   await t("hub: 'Create sample report' ingests, cleans (dedupe+dropna) and builds the starter report with live charts and KPIs", async () => {
     $(hub, "hub-sample").click(); await waitFor(() => !$(hub, "v-report").hidden && hub.document.querySelectorAll("#grid-analysis svg rect").length > 5 && $(hub, "grid-summary").querySelectorAll(".rh-kpi").length === 4, 15000, "sample report");
     const st = hub.__RH_APP__.state(); const d = st.pkg.manifest.data[0]; eq(st.raw.nrows, 1512, "raw rows incl. 12 duplicates"); eq(st.cleanLog.map(l => l.op), ["dedupe", "dropna"]); eq(st.cleanLog[0].after, 1500, "after dedupe"); ok(st.frame.nrows < 1500 && st.frame.nrows > 1400, "after dropna " + st.frame.nrows);
-    eq(hub.__RH_APP__.grids().analysis.getLayout().map(p => p.component), ["rh-histogram", "rh-scatter", "rh-line", "rh-describe-table"]); eq(hub.__RH_APP__.grids().summary.getLayout().length, 5);
+    eq(hub.__RH_APP__.grids().analysis.getLayout().map(p => p.component), ["rh-histogram", "rh-scatter", "rh-pareto", "rh-line", "rh-describe-table"]); eq(hub.__RH_APP__.grids().summary.getLayout().length, 5);
     ok(/n=1,?\d{3}|data|rows/.test($(hub, "data-file").textContent), $(hub, "data-file").textContent); ok($(hub, "quality").textContent.indexOf("quality") >= 0); ok(/duplicate/.test($(hub, "quality").textContent), "duplicate warning shown");
     ok(!/NaN|undefined|Infinity/.test($(hub, "grid-analysis").innerHTML + $(hub, "grid-summary").innerHTML), "invalid number in rendered panels"); ok($(hub, "grid-summary").textContent.indexOf("Median wait_min was") >= 0, "narrative resolved");
     return "raw " + st.raw.nrows + " -> clean " + st.frame.nrows;
@@ -47,7 +47,7 @@ const txt = u8 => Buffer.from(u8).toString("utf8");
   });
   await t("hub: reopen from library restores layout, bindings, cleaning; charts redraw from stored bytes", async () => {
     hub.document.querySelector(".card [data-a=open]").click(); await waitFor(() => !$(hub, "v-report").hidden && hub.document.querySelectorAll("#grid-analysis svg rect").length > 5, 15000, "reopen"); const st = hub.__RH_APP__.state();
-    eq(st.pkg.manifest.meta.title, "My sample"); eq(st.pkg.manifest.data[0].cleaning.length, 2); eq(st.pkg.manifest.layout.length, 4); ok(st.dirty === false);
+    eq(st.pkg.manifest.meta.title, "My sample"); eq(st.pkg.manifest.data[0].cleaning.length, 2); eq(st.pkg.manifest.layout.length, 5); ok(st.dirty === false);
   });
   let zipFiles;
   await t("export folder: no folder-picker in jsdom -> .zip fallback; contents = report.html + manifest.json + manifest.js + data + README", async () => {

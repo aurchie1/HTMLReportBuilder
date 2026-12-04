@@ -1,0 +1,7 @@
+{
+  "name": "Schedule",
+  "description": "Appointments by staff, type and status",
+  "title": "Appointment schedule",
+  "dataId": "schedule",
+  "cleaning": [{ "op": "dedupe" }]
+}

@@ -82,7 +82,7 @@ details.how{margin-top:12px;border:1px solid var(--line);border-radius:9px;paddi
       <section class="sec" id="sec-summary" aria-labelledby="sm-h"><div class="ph"><h2 id="sm-h">Report summary</h2><span class="tag">key findings · live-bound to the analysis</span></div><div id="grid-summary"></div></section>
 
       <section class="panel sec" id="sec-export" aria-labelledby="ex-h"><div class="ph"><h2 id="ex-h">Export</h2><span class="tag">everything works offline</span></div>
-        <div class="row"><button class="btn pri" id="x-folder">Save report folder</button><button class="btn" id="x-html">Standalone HTML</button><button class="btn" id="x-json">Config JSON</button><button class="btn" id="x-csv">Data CSV (cleaned)</button><button class="btn" id="x-print">Print / PDF</button></div>
+        <div class="row"><button class="btn pri" id="x-folder">Save report folder</button><button class="btn" id="x-html">Standalone HTML</button><button class="btn" id="x-json">Config JSON</button><button class="btn" id="x-csv">Data CSV (cleaned)</button><button class="btn" id="x-sqlite">SQLite (.sqlite)</button><button class="btn" id="x-print">Print / PDF</button></div>
         <p class="help">The folder (<code>report.html</code>, <code>manifest.json</code>, <code>data/</code>) opens by double-click and round-trips through Import without loss. Standalone HTML embeds the data in one file. If your browser cannot write folders, a .zip downloads instead.</p></section>
     </section>
   </main>
@@ -1830,6 +1830,72 @@ else if (typeof exports === 'object'){
 })(typeof window !== "undefined" ? window : globalThis);
 ;
 /*!
+ * rh-filters v1.0.0 (Report Hub)
+ * Column-bound filter state shared by all panels. Deps: rh-core, rh-frame.
+ * RH.filters.create() -> store
+ *   set(col, spec) spec: {in:[v..]} | {range:[lo|null, hi|null]} | {eq:v}
+ *   toggle(col, v) add/remove v in an {in} filter (click-to-filter)
+ *   clear(col) clearAll() get() active(col) subscribe(fn)->unsubscribe
+ *   apply(frame, {except:col}) -> filtered Frame (missing values fail an active filter)
+ *   toJSON() / fromJSON(obj)   manifest-serializable: {col: spec}
+ */
+(function (root) {
+  "use strict";
+  var RH = root.RH;
+  if (!RH || !RH.core) throw new Error("rh-filters requires rh-core");
+
+  function check(spec) {
+    var k = spec && Object.keys(spec);
+    if (!k || k.length !== 1) throw new Error("filter spec needs exactly one of in|range|eq");
+    if (k[0] === "in" && !Array.isArray(spec.in)) throw new Error("filter 'in' must be an array");
+    if (k[0] === "range" && !(Array.isArray(spec.range) && spec.range.length === 2)) throw new Error("filter 'range' must be [lo,hi]");
+    if (k[0] !== "in" && k[0] !== "range" && k[0] !== "eq") throw new Error("unknown filter type: " + k[0]);
+  }
+  function match(s, v) {
+    if (v === null || v === undefined) return false;
+    if (s.in) return s.in.indexOf(v) >= 0;
+    if (s.range) return typeof v === "number" && (s.range[0] == null || v >= s.range[0]) && (s.range[1] == null || v <= s.range[1]);
+    return v === s.eq;
+  }
+
+  function create() {
+    var state = {}, subs = [];
+    function emit() { subs.slice().forEach(function (fn) { fn(api.get()); }); }
+    var api = {
+      set: function (col, spec) { check(spec); state[col] = spec; emit(); },
+      toggle: function (col, v) {
+        var cur = state[col] && state[col].in ? state[col].in.slice() : [], i = cur.indexOf(v);
+        if (i >= 0) cur.splice(i, 1); else cur.push(v);
+        if (cur.length) state[col] = { in: cur }; else delete state[col];
+        emit();
+      },
+      clear: function (col) { if (col in state) { delete state[col]; emit(); } },
+      clearAll: function () { if (Object.keys(state).length) { state = {}; emit(); } },
+      get: function () { return JSON.parse(JSON.stringify(state)); },
+      active: function (col) { return col in state; },
+      subscribe: function (fn) { subs.push(fn); return function () { var i = subs.indexOf(fn); if (i >= 0) subs.splice(i, 1); }; },
+      apply: function (frame, o) {
+        var ex = o && o.except, keys = Object.keys(state).filter(function (k) { return k !== ex && frame.has(k); });
+        if (!keys.length) return frame;
+        return frame.filter(function (get) {
+          for (var i = 0; i < keys.length; i++) if (!match(state[keys[i]], get(keys[i]))) return false;
+          return true;
+        });
+      },
+      toJSON: function () { return api.get(); },
+      fromJSON: function (obj) {
+        var next = {};
+        Object.keys(obj || {}).forEach(function (k) { check(obj[k]); next[k] = obj[k]; });
+        state = next; emit();
+      }
+    };
+    return api;
+  }
+
+  RH.register({ name: "rh-filters", version: "1.0.0", deps: ["rh-core", "rh-frame"], api: { create: create } });
+})(typeof window !== "undefined" ? window : globalThis);
+;
+/*!
  * rh-map v1.2.0  (Report Hub)
  * Field mapping: turn one parsed CSV (a Frame) into one or more named, typed Frames.
  * Dependencies: rh-core, rh-frame. Optional: rh-ingest (Map.loadCSV).
@@ -2682,8 +2748,8 @@ else if (typeof exports === 'object'){
 })(typeof window !== "undefined" ? window : globalThis);
 ;
 /*!
- * rh-chart v1.2.0  (Report Hub)
- * Native-SVG charts: histogram, scatter (with OLS fit + CI band, density mode for big n), line (time/number x, rolling overlay).
+ * rh-chart v1.3.0  (Report Hub)
+ * Native-SVG charts: histogram, scatter (with OLS fit + CI band, density mode for big n), line (time/number x, rolling overlay), pareto, box.
  * Responsive (re-renders to container width), theme-aware (CSS variables), colorblind-safe Okabe-Ito series, tooltips,
  * downsampling (LTTB for lines, 2-D binning for scatter). Models are built as SVG strings (testable without a DOM).
  * Dependencies: rh-core, rh-describe (and rh-math through it).
@@ -2693,9 +2759,10 @@ else if (typeof exports === 'object'){
  *   Chart.scatter(el,   {x, y, group?:[labels], xLabel, yLabel, fit:true, maxPoints:5000, density:"auto"|true|false, height}) -> handle
  *   Chart.line(el,      {x, series:[{name,y}], xType:"number"|"time", xLabel, yLabel, rolling:{series:0,window:7}, maxPoints:1200, height}) -> handle
  *   Chart.pareto(el,    {labels, values?, categories?, counts?, xLabel, yLabel, cumulativeLabel, topN, threshold, height}) -> handle
+ *   Chart.box(el,       {groups:[{name,values}] | values + group:[labels], whisker:1.5, xLabel, yLabel, height}) -> handle
  *   handle: {redraw(), destroy(), model, caption}     caption = plain-text "how drawn" sentence
  *   Pure helpers (exported for tests/reuse): niceTicks(lo,hi,target), timeTicks(lo,hi), lttb(x,y,threshold), bin2d(x,y,nx,ny,xr,yr),
- *   histogramSvg(opts,W,H) / scatterSvg(opts,W,H) / lineSvg(opts,W,H) / paretoSvg(opts,W,H) -> {svg, model, caption}
+ *   histogramSvg(opts,W,H) / scatterSvg(opts,W,H) / lineSvg(opts,W,H) / paretoSvg(opts,W,H) / boxSvg(opts,W,H) -> {svg, model, caption}
  *
  * Downsampling rules (always stated in the caption): scatter shows every k-th point when n > maxPoints (or a density grid when
  * n > 20,000 and density:"auto"); lines use Largest-Triangle-Three-Buckets (Steinarsson 2013) above maxPoints per series.
@@ -2955,6 +3022,56 @@ else if (typeof exports === 'object'){
     return { svg: wrapSvg(W, H, cap, s), legend: legendHtml(leg), caption: cap, model: { items: data.items, total: data.total, missing: data.missing, threshold: threshold } };
   }
 
+  /* ---------- box plot ---------- */
+  function quantile7(s, p) { var h = (s.length - 1) * p, lo = Math.floor(h), hi = Math.ceil(h); return s[lo] + (h - lo) * (s[hi] - s[lo]); }
+  function boxData(o) {
+    var groups = o.groups, k = o.whisker == null ? 1.5 : +o.whisker, miss = 0;
+    if (!groups) {
+      var map = {}, order = [];
+      (o.values || []).forEach(function (v, i) { var g = o.group ? o.group[i] : "All"; if (g === null || g === undefined) { miss++; return; } g = String(g); if (!map[g]) { map[g] = []; order.push(g); } map[g].push(v); });
+      groups = order.map(function (g) { return { name: g, values: map[g] }; });
+    }
+    var items = groups.map(function (g) {
+      var v = [], i, x, sum = 0;
+      for (i = 0; i < g.values.length; i++) { x = g.values[i]; if (x === null || x === undefined || x !== x) { miss++; continue; } v.push(+x); sum += +x; }
+      v.sort(function (a, b) { return a - b; });
+      if (!v.length) return { name: String(g.name), n: 0, out: [] };
+      var q1 = quantile7(v, 0.25), med = quantile7(v, 0.5), q3 = quantile7(v, 0.75), iqr = q3 - q1, fl = q1 - k * iqr, fh = q3 + k * iqr, wl = v[v.length - 1], wh = v[0], out = [];
+      v.forEach(function (y) { if (y < fl || y > fh) out.push(y); else { if (y < wl) wl = y; if (y > wh) wh = y; } });
+      return { name: String(g.name), n: v.length, q1: q1, med: med, q3: q3, wlo: wl, whi: wh, mean: sum / v.length, out: out };
+    });
+    return { items: items, k: k, missing: miss };
+  }
+  function boxSvg(o, W, H) {
+    var d = boxData(o), its = d.items, shown = its.filter(function (g) { return g.n; }), xl = o.xLabel || "", yl = o.yLabel || "value";
+    if (!shown.length) { var e = "No box plot data to display"; return { svg: wrapSvg(W, H, e, "<text x='" + (W / 2) + "' y='" + (H / 2) + "' text-anchor='middle'>" + esc(e) + "</text>"), legend: "", caption: e + ".", model: d }; }
+    var lo = Infinity, hi = -Infinity;
+    shown.forEach(function (g) { lo = Math.min(lo, g.wlo, g.out.length ? Math.min.apply(null, g.out) : Infinity); hi = Math.max(hi, g.whi, g.out.length ? Math.max.apply(null, g.out) : -Infinity); });
+    var yt = niceTicks(lo, hi, 6), m = layout(W, H, yt.ticks.map(function (v) { return fmtTick(v, yt.step); }), "", yl); m.b = 42 + (xl ? 16 : 0);
+    var ys = lin(yt.lo, yt.hi, H - m.b, m.t), x0 = m.l, x1 = W - m.r, bw = (x1 - x0) / its.length, bx = Math.min(64, bw * 0.6), s = "";
+    yt.ticks.forEach(function (v) { var y = ys(v); s += "<line class='gl' x1='" + m.l + "' x2='" + x1 + "' y1='" + n2(y) + "' y2='" + n2(y) + "'/><text x='" + (m.l - 8) + "' y='" + n2(y + 4) + "' text-anchor='end'>" + esc(fmtTick(v, yt.step)) + "</text>"; });
+    s += "<line class='ax' x1='" + m.l + "' x2='" + x1 + "' y1='" + (H - m.b) + "' y2='" + (H - m.b) + "'/><line class='ax' x1='" + m.l + "' x2='" + m.l + "' y1='" + m.t + "' y2='" + (H - m.b) + "'/>";
+    its.forEach(function (g, i) {
+      var cx = x0 + bw * (i + 0.5), c = col(i), lab = g.name.length > 14 ? g.name.slice(0, 13) + "…" : g.name;
+      s += "<text x='" + n2(cx) + "' y='" + (H - m.b + 16) + "' text-anchor='" + (its.length > 6 ? "end" : "middle") + "'" + (its.length > 6 ? " transform='rotate(-35 " + n2(cx) + " " + (H - m.b + 16) + ")'" : "") + ">" + esc(lab) + "</text>";
+      if (!g.n) return;
+      var tip = g.name + " n=" + g.n + " · median " + ftoa(g.med) + " · Q1 " + ftoa(g.q1) + " · Q3 " + ftoa(g.q3) + " · whiskers [" + ftoa(g.wlo) + ", " + ftoa(g.whi) + "] · " + g.out.length + " outliers";
+      s += "<line x1='" + n2(cx) + "' x2='" + n2(cx) + "' y1='" + n2(ys(g.whi)) + "' y2='" + n2(ys(g.wlo)) + "' style='stroke:" + c + ";stroke-width:1.5'/>" +
+        "<line x1='" + n2(cx - bx / 4) + "' x2='" + n2(cx + bx / 4) + "' y1='" + n2(ys(g.whi)) + "' y2='" + n2(ys(g.whi)) + "' style='stroke:" + c + ";stroke-width:1.5'/>" +
+        "<line x1='" + n2(cx - bx / 4) + "' x2='" + n2(cx + bx / 4) + "' y1='" + n2(ys(g.wlo)) + "' y2='" + n2(ys(g.wlo)) + "' style='stroke:" + c + ";stroke-width:1.5'/>" +
+        "<rect data-tip='" + esc(tip) + "' x='" + n2(cx - bx / 2) + "' y='" + n2(ys(g.q3)) + "' width='" + n2(bx) + "' height='" + n2(Math.max(1, ys(g.q1) - ys(g.q3))) + "' rx='2' style='fill:" + c + ";opacity:.35;stroke:" + c + ";stroke-width:1.5'/>" +
+        "<line x1='" + n2(cx - bx / 2) + "' x2='" + n2(cx + bx / 2) + "' y1='" + n2(ys(g.med)) + "' y2='" + n2(ys(g.med)) + "' style='stroke:var(--ink,#e6edf5);stroke-width:2.5'/>" +
+        "<path data-tip='" + esc(g.name + " mean " + ftoa(g.mean)) + "' d='M" + n2(cx) + " " + n2(ys(g.mean) - 4) + "L" + n2(cx + 4) + " " + n2(ys(g.mean)) + "L" + n2(cx) + " " + n2(ys(g.mean) + 4) + "L" + n2(cx - 4) + " " + n2(ys(g.mean)) + "Z' style='fill:var(--ink,#e6edf5)'/>";
+      g.out.forEach(function (y) { s += "<circle data-tip='" + esc(g.name + " outlier " + ftoa(y)) + "' cx='" + n2(cx) + "' cy='" + n2(ys(y)) + "' r='2.8' style='fill:none;stroke:" + c + ";stroke-width:1.3'/>"; });
+    });
+    if (xl) s += "<text x='" + n2((m.l + x1) / 2) + "' y='" + (H - 4) + "' text-anchor='middle'>" + esc(xl) + "</text>";
+    s += "<text transform='rotate(-90 12 " + n2((m.t + H - m.b) / 2) + ")' x='12' y='" + n2((m.t + H - m.b) / 2) + "' text-anchor='middle'>" + esc(yl) + "</text>";
+    var nOut = shown.reduce(function (a, g) { return a + g.out.length; }, 0);
+    var cap = "Box plot of " + yl + " by " + (xl || "group") + ": " + shown.length + " group" + (shown.length > 1 ? "s" : "") + ", n=" + shown.reduce(function (a, g) { return a + g.n; }, 0) +
+      "; box = Q1 to Q3 (linear-interpolation quantiles), bar = median, diamond = mean; whiskers reach the most extreme points within " + d.k + "×IQR of the box, " + nOut + " points beyond them drawn individually" + (d.missing ? "; " + d.missing + " missing values dropped" : "") + ".";
+    return { svg: wrapSvg(W, H, cap, s), legend: legendHtml([{ color: col(0), label: "Q1–Q3" }, { color: "var(--ink,#e6edf5)", label: "Median (bar), mean (diamond)" }]), caption: cap, model: d };
+  }
+
   /* ---------- DOM mounting ---------- */
   function mount(el, opts, build, wireFn) {
     injectCss();
@@ -2981,6 +3098,7 @@ else if (typeof exports === 'object'){
 
   function histogram(el, o) { return mount(el, o, histogramSvg, null); }
   function pareto(el, o) { return mount(el, o, paretoSvg, null); }
+  function box(el, o) { return mount(el, o, boxSvg, null); }
   function scatter(el, o) {
     return mount(el, o, scatterSvg, function (box, res, tip) {
       var mo = res.model; box._custom = true;
@@ -3013,9 +3131,9 @@ else if (typeof exports === 'object'){
     });
   }
 
-  RH.register({ name: "rh-chart", version: "1.2.0", deps: ["rh-core", "rh-describe"],
-    api: { histogram: histogram, scatter: scatter, line: line, pareto: pareto, niceTicks: niceTicks, timeTicks: timeTicks, lttb: lttb, bin2d: bin2d, rollMean: rollMean, paretoData: paretoData,
-           histogramSvg: histogramSvg, scatterSvg: scatterSvg, lineSvg: lineSvg, paretoSvg: paretoSvg, injectCss: injectCss, CSS: CSS } });
+  RH.register({ name: "rh-chart", version: "1.3.0", deps: ["rh-core", "rh-describe"],
+    api: { histogram: histogram, scatter: scatter, line: line, pareto: pareto, box: box, niceTicks: niceTicks, timeTicks: timeTicks, lttb: lttb, bin2d: bin2d, rollMean: rollMean, paretoData: paretoData, boxData: boxData,
+           histogramSvg: histogramSvg, scatterSvg: scatterSvg, lineSvg: lineSvg, paretoSvg: paretoSvg, boxSvg: boxSvg, injectCss: injectCss, CSS: CSS } });
 })(typeof window !== "undefined" ? window : globalThis);
 ;
 /*!
@@ -3591,7 +3709,7 @@ else if (typeof exports === 'object'){
 })(typeof window !== "undefined" ? window : globalThis);
 ;
 /*!
- * rh-panels v1.2.0  (Report Hub)
+ * rh-panels v1.3.0  (Report Hub)
  * Component adapters that connect the grid and the binding slots to the analysis/chart components. Each adapter declares its
  * slots (what columns it needs, by type), options, and how to draw. Also publishes statistics to rh-values so narrative tokens
  * (and drag-in value chips) always have something to point at.
@@ -3603,7 +3721,8 @@ else if (typeof exports === 'object'){
  *   Panels.defaults(component)          -> {span, options, bindings:{}}   (for Grid.mount defaults)
  *   Panels.title(panel)                 -> display title
  *   Panels.render(panel, body, api, env) -> {refresh(), destroy()}        (pass as Grid.mount render)
- *        env: {getFrame:()=>Frame|null, columns:()=>[{name,type}], autoBind:true}
+ *        env: {getFrame:(exceptCol?)=>Frame|null, columns:()=>[{name,type}], autoBind:true}
+ *        adapter.filterBy: slot role whose bound column is exempt from cross-panel filters (passed to env.getFrame)
  *   Panels.publish(frame, valueCol, xCol?) -> publishes <col>.n/.mean/.meanCI/.median/.medianCI/.sd/.skew and <y>~<x>.rho/.slope/...
  *   Panels.ADAPTERS
  * Binding rules: slots filled by drag-drop or select; required slots empty => the panel shows what is missing instead of a blank chart.
@@ -3639,7 +3758,7 @@ else if (typeof exports === 'object'){
       draw: function (el, c) { publish(c.frame, c.bindings.value); var b = c.options.bins; return C.histogram(el, { values: colData(c.frame, c.bindings.value), bins: /^\d+$/.test(b) ? +b : b, density: !!c.options.density, level: c.options.level, xLabel: c.bindings.value }); }
     },
     "rh-pareto": {
-      label: "Pareto", desc: "sorted categories with cumulative percentage", span: 12,
+      label: "Pareto", desc: "sorted categories with cumulative percentage", span: 12, filterBy: "category",
       slots: [{ role: "category", label: "Category", accept: ["category", "bool"], required: true }, { role: "value", label: "Value", accept: ["numeric"] }],
       options: { topN: 10, threshold: 80 },
       schema: [{ key: "topN", label: "top categories (0=all)", type: "number" }, { key: "threshold", label: "cumulative target %", type: "number" }],
@@ -3655,6 +3774,24 @@ else if (typeof exports === 'object'){
       options: { fit: true, level: 0.95 },
       schema: [{ key: "fit", label: "fit line", type: "checkbox" }, { key: "level", label: "confidence level · higher widens intervals", type: "range", min: 80, max: 99, suffix: "%" }],
       draw: function (el, c) { var b = c.bindings; publish(c.frame, b.y, b.x); return C.scatter(el, { x: colData(c.frame, b.x), y: colData(c.frame, b.y), group: b.group ? groupLabels(c.frame, b.group) : undefined, xLabel: b.x, yLabel: b.y, fit: c.options.fit !== false, level: c.options.level }); }
+    },
+    "rh-box": {
+      label: "Box plot", desc: "quartiles, whiskers, outliers by group", span: 6, filterBy: "group",
+      slots: [{ role: "value", label: "Value", accept: ["numeric"], required: true }, { role: "group", label: "Group by", accept: ["category", "bool"] }],
+      options: { whisker: "1.5" },
+      schema: [{ key: "whisker", label: "whisker reach (×IQR)", type: "select", choices: ["1.5", "2", "3"] }],
+      draw: function (el, c) {
+        var b = c.bindings, v = b.value; publish(c.frame, v);
+        var h = C.box(el, { values: Array.from(colData(c.frame, v)), group: b.group ? groupLabels(c.frame, b.group) : undefined, xLabel: b.group || "", yLabel: v, whisker: +c.options.whisker || 1.5 }), it = h.model.items;
+        if (it.length === 1 && it[0].n) {
+          var g = it[0];
+          V.set(v + ".q1", g.q1, { label: "Q1 " + v, how: "linear-interpolated" });
+          V.set(v + ".q3", g.q3, { label: "Q3 " + v, how: "linear-interpolated" });
+          V.set(v + ".iqr", g.q3 - g.q1, { label: "IQR " + v, how: "Q3 − Q1" });
+          V.set(v + ".outliers", g.out.length, { label: "Outliers " + v, how: "beyond " + h.model.k + "×IQR" });
+        }
+        return h;
+      }
     },
     "rh-line": {
       label: "Line / trend", desc: "time or ordered x, rolling mean", span: 12,
@@ -3693,6 +3830,14 @@ else if (typeof exports === 'object'){
         return { destroy: function () { el.innerHTML = ""; } };
       }
     },
+    "rh-profile": {
+      label: "Data profile", desc: "per-column quality: types, missing, uniques", span: 12, slots: [], options: {}, schema: [], noConfig: true,
+      draw: function (el, c) {
+        var Pr = RH.get("rh-profile"); if (!Pr) throw new Error("rh-profile is not in this build");
+        el.innerHTML = ""; Pr.renderQuality(el, Pr.profile(c.frame));
+        return { destroy: function () { el.innerHTML = ""; } };
+      }
+    },
     "rh-narrative": {
       label: "Narrative", desc: "editable text with live {{tokens}}", span: 12, slots: [], options: { template: "" }, schema: [], noConfig: true,
       draw: function (el, c) { var h = N.render(el, { title: "Narrative", template: c.options.template, onChange: function (t) { c.setOptions({ template: t }); } }); el.__narr = h; return h; }
@@ -3726,7 +3871,7 @@ else if (typeof exports === 'object'){
     var a = ADAPTERS[panel.component], inst = null, bindings = Object.assign({}, panel.bindings), options = Object.assign({}, a && a.options, panel.options), slots = {};
     if (!a) { body.textContent = "Unknown component: " + panel.component; return null; }
     var cfg = root.document.createElement("div"), viz = root.document.createElement("div"); cfg.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;align-items:flex-start"; body.appendChild(cfg); body.appendChild(viz);
-    function frame() { return env.getFrame ? env.getFrame() : null; }
+    function frame() { return env.getFrame ? env.getFrame(a.filterBy ? bindings[a.filterBy] : undefined) : null; }
     function cols() { return env.columns ? env.columns() : []; }
     var lastSaved = JSON.stringify([panel.bindings || {}, panel.options || {}]);
     function persist() { var now = JSON.stringify([bindings, options]); if (now === lastSaved) return; lastSaved = now; api.update(panel.id, { bindings: Object.assign({}, bindings), options: Object.assign({}, options) }); }   // only real changes mark a report dirty
@@ -3773,7 +3918,7 @@ else if (typeof exports === 'object'){
     };
   }
 
-  RH.register({ name: "rh-panels", version: "1.2.0", deps: need.concat("rh-core"), api: { list: list, starter: starter, defaults: defaults, title: title, render: render, publish: publish, ADAPTERS: ADAPTERS } });
+  RH.register({ name: "rh-panels", version: "1.3.0", deps: need.concat("rh-core"), api: { list: list, starter: starter, defaults: defaults, title: title, render: render, publish: publish, ADAPTERS: ADAPTERS } });
 })(typeof window !== "undefined" ? window : globalThis);
 ;
 /*!
@@ -4034,6 +4179,130 @@ else if (typeof exports === 'object'){
   RH.register({ name: "rh-calendar", version: "1.1.0", deps: ["rh-core"], api: {
     dayKey: dayKey, startOfDay: startOfDay, addDays: addDays, addMonths: addMonths, weekStart: weekStart, range: range, bucket: bucket, aggregate: aggregate,
     intensity: intensity, upcoming: upcoming, fromFrame: fromFrame, anchorFor: anchorFor, render: render, injectCss: injectCss, ADAPTER: ADAPTER, CSS: CSS } });
+})(typeof window !== "undefined" ? window : globalThis);
+;
+/*!
+ * rh-pivot v1.0.0  (Report Hub)
+ * Cross-tab: row category x column category, aggregated value, optional totals + heat shading.
+ * Dependencies: rh-core. Optional: rh-values (formatting), rh-panels (adds the "rh-pivot" panel).
+ *
+ * Pure
+ *   Pivot.compute(frame, {row, col?, value?, agg:"count", sort:"total"|"label", maxRows:200, maxCols:20})
+ *     -> {rows:[label], cols:[label], cells:{r:{c:num}}, rowTotals:{r:num}, colTotals:{c:num}, grand:num, n, agg, hiddenRows, hiddenCols}
+ *     agg: count | sum | mean | min | max. Totals are computed from the raw rows (a mean total is the true mean, not a mean of means).
+ *     Missing category -> "(missing)" (always sorted last). Missing value rows are skipped for non-count aggregates; count counts every row.
+ * DOM
+ *   Pivot.render(el, result, {heat:true, totals:true, format, rowLabel, colLabel, valueLabel}) -> {destroy()}
+ */
+(function (root) {
+  "use strict";
+  var RH = root.RH;
+  if (!RH || !RH.core) throw new Error("rh-pivot requires rh-core");
+  var esc = RH.escapeHtml, AGG = ["count", "sum", "mean", "min", "max"], MISSING = "(missing)";
+
+  function labelAt(c, i) {
+    var v = c.data[i];
+    if (c.type === "category") return v < 0 ? MISSING : c.levels[v];
+    return v !== v ? MISSING : String(v === 1);
+  }
+  function acc() { return { n: 0, s: 0, min: Infinity, max: -Infinity, k: 0 }; }
+  function add(a, v) { a.n++; if (v != null) { a.k++; a.s += v; if (v < a.min) a.min = v; if (v > a.max) a.max = v; } }
+  function fin(a, agg) {
+    if (!a) return null;
+    if (agg === "count") return a.n;
+    if (!a.k) return null;
+    return agg === "sum" ? a.s : agg === "mean" ? a.s / a.k : agg === "min" ? a.min : a.max;
+  }
+
+  function compute(frame, o) {
+    if (!o || !o.row) throw new Error("pivot needs a 'row' binding");
+    var agg = o.agg || "count"; if (AGG.indexOf(agg) < 0) throw new Error("pivot agg must be one of " + AGG.join(", "));
+    if (agg !== "count" && !o.value) throw new Error("pivot agg '" + agg + "' needs a 'value' binding");
+    var rc = frame.col(o.row), cc = o.col ? frame.col(o.col) : null, vc = o.value ? frame.col(o.value) : null;
+    var cells = {}, rt = {}, ct = {}, grand = acc(), n = frame.nrows, ALL = "All";
+    for (var i = 0; i < n; i++) {
+      var r = labelAt(rc, i), c = cc ? labelAt(cc, i) : ALL, v = null;
+      if (vc) { v = vc.data[i]; if (v !== v) v = null; }
+      if (agg !== "count" && v == null) continue;
+      if (!cells[r]) cells[r] = {};
+      if (!cells[r][c]) cells[r][c] = acc();
+      add(cells[r][c], v);
+      add(rt[r] || (rt[r] = acc()), v); add(ct[c] || (ct[c] = acc()), v); add(grand, v);
+    }
+    var rows = Object.keys(rt), cols = Object.keys(ct), maxR = o.maxRows || 200, maxC = o.maxCols || 20;
+    var rv = {}, cv = {}; rows.forEach(function (k) { rv[k] = fin(rt[k], agg); }); cols.forEach(function (k) { cv[k] = fin(ct[k], agg); });
+    function by(vals, sort) {
+      return function (a, b) {
+        if (a === MISSING) return 1; if (b === MISSING) return -1;
+        if (sort === "label") return a < b ? -1 : a > b ? 1 : 0;
+        return (vals[b] || 0) - (vals[a] || 0) || (a < b ? -1 : 1);
+      };
+    }
+    rows.sort(by(rv, o.sort || "total")); cols.sort(by(cv, o.sort || "total"));
+    var hr = Math.max(0, rows.length - maxR), hc = Math.max(0, cols.length - maxC);
+    rows = rows.slice(0, maxR); cols = cols.slice(0, maxC);
+    var out = {};
+    rows.forEach(function (r) { out[r] = {}; cols.forEach(function (c) { var a = cells[r] && cells[r][c]; if (a) out[r][c] = fin(a, agg); }); });
+    return { rows: rows, cols: cols, cells: out, rowTotals: rv, colTotals: cv, grand: fin(grand, agg), n: grand.n, agg: agg, hiddenRows: hr, hiddenCols: hc };
+  }
+
+  function fmt(v, f) {
+    if (v == null) return "";
+    var V = RH.get("rh-values"); return V && V.format ? V.format(v, f || "sig4") : String(Math.round(v * 1000) / 1000);
+  }
+  var CSS = ".rh-pivot{overflow:auto;max-height:min(70vh,640px)}.rh-pivot table{border-collapse:collapse;font:12px var(--mono,monospace);color:var(--ink,#e6edf5)}" +
+    ".rh-pivot th,.rh-pivot td{padding:4px 10px;border:1px solid var(--line,#243044);text-align:right;white-space:nowrap}" +
+    ".rh-pivot thead th{position:sticky;top:0;z-index:2;background:var(--panel,#121923);color:var(--muted,#93a3b8)}" +
+    ".rh-pivot tbody th{position:sticky;left:0;z-index:1;background:var(--panel,#121923);text-align:left;font-weight:600}" +
+    ".rh-pivot td{position:relative}.rh-pivot td i{position:absolute;inset:0;background:var(--s1,#56b4e9);pointer-events:none}.rh-pivot td b{position:relative;font-weight:400}" +
+    ".rh-pivot .tot{font-weight:600;background:var(--raised,#1a2332)}.rh-pivot .note{font:11px var(--mono,monospace);color:var(--muted,#93a3b8);margin-top:6px}";
+  function injectCss() { if (root.document && !root.document.getElementById("rh-pivot-css")) { var s = root.document.createElement("style"); s.id = "rh-pivot-css"; s.textContent = CSS; root.document.head.appendChild(s); } }
+
+  function render(el, res, o) {
+    injectCss(); o = o || {}; el.classList.add("rh-pivot");
+    var heat = o.heat !== false, tot = o.totals !== false, hi = -Infinity, lo = Infinity, single = res.cols.length === 1 && res.cols[0] === "All";
+    res.rows.forEach(function (r) { res.cols.forEach(function (c) { var v = res.cells[r][c]; if (v != null) { if (v > hi) hi = v; if (v < lo) lo = v; } }); });
+    if (lo > 0) lo = 0;
+    var h = "<table role='table'><thead><tr><th>" + esc(o.rowLabel || "") + (o.colLabel ? " / " + esc(o.colLabel) : "") + "</th>";
+    res.cols.forEach(function (c) { h += "<th scope='col'>" + esc(single ? res.agg : c) + "</th>"; });
+    if (tot && !single) h += "<th class='tot'>Total</th>";
+    h += "</tr></thead><tbody>";
+    res.rows.forEach(function (r) {
+      h += "<tr><th scope='row'>" + esc(r) + "</th>";
+      res.cols.forEach(function (c) {
+        var v = res.cells[r][c], op = heat && v != null && hi > lo ? (0.08 + 0.7 * (v - lo) / (hi - lo)).toFixed(3) : 0;
+        h += "<td>" + (op ? "<i style='opacity:" + op + "'></i>" : "") + "<b>" + esc(fmt(v, o.format)) + "</b></td>";
+      });
+      if (tot && !single) h += "<td class='tot'>" + esc(fmt(res.rowTotals[r], o.format)) + "</td>";
+      h += "</tr>";
+    });
+    if (tot) {
+      h += "<tr><th scope='row' class='tot'>Total</th>";
+      res.cols.forEach(function (c) { h += "<td class='tot'>" + esc(fmt(res.colTotals[c], o.format)) + "</td>"; });
+      if (!single) h += "<td class='tot'>" + esc(fmt(res.grand, o.format)) + "</td>";
+      h += "</tr>";
+    }
+    h += "</tbody></table>";
+    var notes = []; if (res.hiddenRows) notes.push(res.hiddenRows + " more rows hidden"); if (res.hiddenCols) notes.push(res.hiddenCols + " more columns hidden");
+    h += "<div class='note'>" + esc(res.agg) + (o.valueLabel ? " of " + esc(o.valueLabel) : "") + " · " + res.n + " rows" + (notes.length ? " · " + esc(notes.join(", ")) + " (totals include them)" : "") + "</div>";
+    el.innerHTML = h;
+    return { destroy: function () { el.classList.remove("rh-pivot"); el.innerHTML = ""; } };
+  }
+
+  var ADAPTER = {
+    label: "Pivot", desc: "cross-tab of two categories with an aggregate", span: 12,
+    slots: [{ role: "row", label: "Rows", accept: ["category", "bool"], required: true }, { role: "col", label: "Columns", accept: ["category", "bool"] }, { role: "value", label: "Value", accept: ["numeric"] }],
+    options: { agg: "count", sort: "total", totals: true, heat: true, maxRows: 200, maxCols: 20 },
+    schema: [{ key: "agg", label: "aggregate", type: "select", choices: AGG }, { key: "sort", label: "sort", type: "select", choices: ["total", "label"] },
+      { key: "totals", label: "totals", type: "checkbox" }, { key: "heat", label: "heat shading", type: "checkbox" }, { key: "maxRows", label: "max rows", type: "number" }, { key: "maxCols", label: "max columns", type: "number" }],
+    draw: function (el, c) {
+      var b = c.bindings, o = c.options, res = compute(c.frame, { row: b.row, col: b.col, value: b.value, agg: b.value ? o.agg : "count", sort: o.sort, maxRows: +o.maxRows || 200, maxCols: +o.maxCols || 20 });
+      return render(el, res, { heat: o.heat !== false, totals: o.totals !== false, rowLabel: b.row, colLabel: b.col, valueLabel: b.value });
+    }
+  };
+  var P = RH.get("rh-panels"); if (P && P.ADAPTERS && !P.ADAPTERS["rh-pivot"]) P.ADAPTERS["rh-pivot"] = ADAPTER;
+
+  RH.register({ name: "rh-pivot", version: "1.0.0", deps: ["rh-core"], api: { compute: compute, render: render, injectCss: injectCss, ADAPTER: ADAPTER, CSS: CSS, AGG: AGG } });
 })(typeof window !== "undefined" ? window : globalThis);
 ;
 /*!
@@ -4331,6 +4600,61 @@ else if (typeof exports === 'object'){
 })(typeof window !== "undefined" ? window : globalThis);
 ;
 /*!
+ * rh-templates v1.0.0  (Report Hub)
+ * Starter reports shipped inside hub.html. build.js reads templates/<name>/{manifest.json,sample.csv} and calls add().
+ * Dependencies: rh-core, rh-config, rh-ingest, rh-profile, rh-panels, rh-store.
+ *
+ * API
+ *   Templates.add([{id, manifest:{name,description,title,dataId,cleaning}, csv}])
+ *   Templates.list() -> [{id,name,description}]
+ *   Templates.build(id) -> Promise<{manifest, files}>   report package; starter panels are derived from the data
+ *   Templates.create(id) -> Promise<storeId>            saves the new report to the hub library (rh-store)
+ * Hub UI: in hub mode a "New from template" bar is inserted above #cards; creating reloads the hub list.
+ */
+(function (root) {
+  "use strict";
+  var RH = root.RH;
+  if (!RH || !RH.get("rh-store")) throw new Error("rh-templates requires rh-core, rh-config, rh-ingest, rh-profile, rh-panels and rh-store");
+  var items = [];
+  function add(list) { (list || []).forEach(function (t) { items = items.filter(function (x) { return x.id !== t.id; }); items.push(t); }); }
+  function find(id) { var t = items.filter(function (x) { return x.id === id; })[0]; if (!t) throw new Error("Unknown template: " + id); return t; }
+  function list() { return items.map(function (t) { return { id: t.id, name: t.manifest.name || t.id, description: t.manifest.description || "" }; }); }
+  function build(id) {
+    var t = find(id), tm = t.manifest, Cfg = RH.get("rh-config"), Ing = RH.get("rh-ingest"), Pr = RH.get("rh-profile"), P = RH.get("rh-panels"), bytes = RH.utf8(t.csv), path = "data/" + tm.dataId + ".csv";
+    return Ing.load(new root.File([bytes], tm.dataId + ".csv"), {}).then(function (res) {
+      var cols = res.frame.cols.map(function (c) { return { name: c.name, type: c.type }; }), st = P.starter(cols), prof = Pr.applyCoerced(Pr.profile(res.frame), res.columns, res.frame.nrows);
+      var m = Cfg.defaults({ title: tm.title || tm.name, version: "1.0.0", author: "", generated: new Date().toISOString(), source: "template: " + (tm.name || id), app: "Report Hub " + RH.APP_VERSION });
+      m.theme = { mode: "auto", tokens: {} };
+      m.data.push({ id: tm.dataId, file: path, rows: res.frame.nrows, ingest: { types: {} }, cleaning: JSON.parse(JSON.stringify(tm.cleaning || [])), schema: Pr.defaultSchema(prof) });
+      m.summary = tm.summary || st.summary; m.layout = tm.layout || st.layout;
+      m.components = Object.fromEntries(RH.list().map(function (c) { return [c.name, c.version]; }));
+      var v = Cfg.validate(m); if (!v.ok) throw new Error("Template '" + id + "' is invalid: " + v.errors.join("; "));
+      var files = {}; files[path] = bytes; return { manifest: m, files: files };
+    });
+  }
+  function create(id) { var St = RH.get("rh-store"); return build(id).then(function (p) { return St.put({ id: null, manifest: p.manifest, files: p.files }); }); }
+  function mountUI() {
+    var doc = root.document; if (!doc || !doc.querySelector) return;
+    var mm = doc.querySelector('meta[name="rh-mode"]'); if (mm && mm.content === "report") return;
+    var n = 0, iv = setInterval(function () {
+      var c = doc.getElementById("cards");
+      if (c && c.parentNode) { clearInterval(iv); bar(doc, c); } else if (++n > 100) clearInterval(iv);
+    }, 100);
+  }
+  function bar(doc, cards) {
+    var l = list(); if (!l.length || doc.getElementById("rh-tpl-bar")) return;
+    var b = doc.createElement("div"); b.id = "rh-tpl-bar"; b.className = "row"; b.style.margin = "0 0 12px";
+    var sel = doc.createElement("select"); sel.setAttribute("aria-label", "Template");
+    l.forEach(function (t) { var o = doc.createElement("option"); o.value = t.id; o.textContent = t.name + (t.description ? " - " + t.description : ""); sel.appendChild(o); });
+    var btn = doc.createElement("button"); btn.className = "btn pri"; btn.textContent = "New from template";
+    btn.onclick = function () { btn.disabled = true; create(sel.value).then(function () { root.location.reload(); }, function (e) { btn.disabled = false; root.alert("Could not create the report: " + (e.message || e)); }); };
+    b.appendChild(sel); b.appendChild(btn); cards.parentNode.insertBefore(b, cards);
+  }
+  RH.register({ name: "rh-templates", version: "1.0.0", deps: ["rh-core", "rh-config", "rh-ingest", "rh-profile", "rh-panels", "rh-store"], api: { add: add, list: list, build: build, create: create } });
+  mountUI();
+})(typeof window !== "undefined" ? window : globalThis);
+;
+/*!
  * rh-sample v1.0.0  (Report Hub)
  * Deterministic synthetic clinic data for demos, tests and the sample report. No real data.
  * Dependencies: rh-core.
@@ -4365,7 +4689,7 @@ else if (typeof exports === 'object'){
  * Builds the shippable report page text and the export artifacts: folder package (report.html + manifest + data), standalone single
  * HTML (manifest and data embedded), config JSON, data CSV, print. The page text is assembled from the running page's own inert parts
  * (<style id=rh-app-css>, <script type=text/html id=rh-shell>, <script id=rh-bundle>, <script id=rh-boot>), so no fetch is needed.
- * Dependencies: rh-core, rh-config, rh-package.
+ * Dependencies: rh-core, rh-config, rh-package. Optional: rh-sqljs (sqliteBytes).
  *
  * API
  *   Export.readParts(document) -> {css, shell, bundle, boot}          from the live page
@@ -4373,6 +4697,7 @@ else if (typeof exports === 'object'){
  *   Export.folderHtml(parts, manifest, files) -> report.html text with <script src> loaders for manifest.js and data mirrors
  *   Export.standaloneHtml(pkg, parts) -> single-file html with manifest + data embedded (throws if a dataset exceeds the mirror cap)
  *   Export.folderFiles(pkg, parts) -> {path: Uint8Array}              report.html + manifest.json + manifest.js + data/ + README.txt
+ *   Export.sqliteBytes(frame, {table:"data", schema?}) -> Promise<Uint8Array>   cleaned frame as a .sqlite file (schema include/label honoured; datetime = ISO-8601 UTC text; bool = 0/1; missing = NULL)
  *   Export.download(name, dataOrString, mime) / Export.print()
  * Escaping: any "<\/script" or "<\!--" inside embedded text is neutralised so the page can never terminate early.
  */
@@ -4406,13 +4731,43 @@ else if (typeof exports === 'object'){
     return assemble(parts, { mode: "report", title: m.meta.title, loaders: '<script id="rh-embedded">' + safe(js.join("\n")) + "<\/script>" });
   }
 
+  function sqliteBytes(frame, o) {
+    o = o || {};
+    var Eng = RH.get("rh-sqljs"); if (!Eng) return Promise.reject(new Error("This build has no SQLite engine (rh-sqljs)."));
+    function q(n) { return '"' + String(n).replace(/"/g, '""') + '"'; }
+    var sch = {}; (o.schema || []).forEach(function (s) { sch[s.name] = s; });
+    var cols = frame.cols.filter(function (c) { return !sch[c.name] || sch[c.name].include !== false; });
+    var name = function (c) { return (sch[c.name] && sch[c.name].label) || c.name; };
+    var seen = {}; for (var k = 0; k < cols.length; k++) { var nm = name(cols[k]).toLowerCase(); if (seen[nm]) return Promise.reject(new Error("Duplicate column name '" + name(cols[k]) + "': rename one in the schema editor.")); seen[nm] = 1; }
+    var TY = { int: "INTEGER", float: "REAL", bool: "INTEGER", datetime: "TEXT" };
+    function val(c, i) {
+      var v = c.data[i];
+      if (c.type === "category") return v < 0 ? null : c.levels[v];
+      if (c.type === "text") return v == null ? null : v;
+      if (v !== v) return null;
+      return c.type === "datetime" ? new Date(v).toISOString() : v;
+    }
+    return Eng.init().then(function (SQL) {
+      var db = new SQL.Database(), t = q(o.table || "data");
+      db.run("CREATE TABLE " + t + " (" + cols.map(function (c) { return q(name(c)) + " " + (TY[c.type] || "TEXT"); }).join(", ") + ")");
+      var st = db.prepare("INSERT INTO " + t + " VALUES (" + cols.map(function () { return "?"; }).join(",") + ")");
+      db.run("BEGIN");
+      try { for (var i = 0; i < frame.nrows; i++) st.run(cols.map(function (c) { return val(c, i); })); db.run("COMMIT"); }
+      catch (e) { db.run("ROLLBACK"); throw e; }
+      finally { st.free(); }
+      var out = db.export(); db.close(); return out;
+    });
+  }
+
   function download(name, data, mime) {
     var a = root.document.createElement("a"), url = root.URL.createObjectURL(new root.Blob([data], { type: mime || "application/octet-stream" }));
     a.href = url; a.download = name; root.document.body.appendChild(a); a.click(); setTimeout(function () { root.URL.revokeObjectURL(url); a.remove(); }, 1000);
   }
   RH.register({ name: "rh-export", version: "1.0.0", deps: ["rh-core", "rh-config", "rh-package"],
-    api: { readParts: readParts, assemble: assemble, folderHtml: folderHtml, standaloneHtml: standaloneHtml, folderFiles: folderFiles, download: download, print: function () { root.print(); } } });
-})(typeof window !== "undefined" ? window : globalThis);</script>
+    api: { readParts: readParts, assemble: assemble, folderHtml: folderHtml, standaloneHtml: standaloneHtml, folderFiles: folderFiles, sqliteBytes: sqliteBytes, download: download, print: function () { root.print(); } } });
+})(typeof window !== "undefined" ? window : globalThis);
+;
+RH.get("rh-templates").add([{"id":"clinic","manifest":{"name":"Clinic","description":"Wait times by clinic and patient volume","title":"Clinic wait-time analysis","dataId":"clinic","cleaning":[{"op":"dedupe"},{"op":"dropna","cols":["wait_min"]}]},"csv":"ts,clinic,volume,wait_min\n2024-01-01T02:00:00Z,B,29,16.4\n2024-01-01T04:00:00Z,A,57,19.0\n2024-01-01T05:00:00Z,A,22,12.3\n2024-01-01T07:00:00Z,C,23,21.0\n2024-01-01T08:00:00Z,C,60,26.6\n2024-01-01T09:00:00Z,A,34,15.3\n2024-01-01T10:00:00Z,B,38,23.2\n2024-01-01T13:00:00Z,A,31,19.1\n2024-01-01T16:00:00Z,B,32,33.6\n2024-01-01T19:00:00Z,B,33,28.6\n2024-01-01T21:00:00Z,B,69,10.8\n2024-01-01T22:00:00Z,A,70,31.8\n2024-01-01T23:00:00Z,C,25,17.1\n2024-01-02T01:00:00Z,C,38,38.7\n2024-01-02T02:00:00Z,B,52,29.5\n2024-01-02T04:00:00Z,C,22,27.6\n2024-01-02T07:00:00Z,B,56,20.0\n2024-01-02T09:00:00Z,A,24,20.9\n2024-01-02T11:00:00Z,C,64,62.6\n2024-01-02T14:00:00Z,B,63,36.4\n2024-01-02T16:00:00Z,C,76,20.1\n2024-01-02T19:00:00Z,B,27,42.6\n2024-01-02T21:00:00Z,C,28,21.0\n2024-01-02T22:00:00Z,B,30,28.7\n2024-01-03T00:00:00Z,A,76,40.1\n2024-01-03T02:00:00Z,C,42,10.9\n2024-01-03T03:00:00Z,A,29,18.1\n2024-01-03T05:00:00Z,C,73,47.9\n2024-01-03T07:00:00Z,A,20,9.6\n2024-01-03T08:00:00Z,C,64,39.6\n2024-01-03T11:00:00Z,C,63,78.7\n"},{"id":"schedule","manifest":{"name":"Schedule","description":"Appointments by staff, type and status","title":"Appointment schedule","dataId":"schedule","cleaning":[{"op":"dedupe"}]},"csv":"ts,staff,type,status,duration_min\n2024-03-04T08:30:00Z,Ben,Procedure,No-show,45\n2024-03-04T09:00:00Z,Ava,Review,Completed,30\n2024-03-04T09:30:00Z,Cho,Intake,Completed,45\n2024-03-04T12:30:00Z,Dev,Review,Completed,15\n2024-03-04T15:30:00Z,Ben,Intake,Cancelled,45\n2024-03-04T16:00:00Z,Ben,Follow-up,Cancelled,45\n2024-03-05T08:00:00Z,Ben,Review,Completed,30\n2024-03-05T09:30:00Z,Cho,Intake,Cancelled,15\n2024-03-05T10:00:00Z,Ava,Follow-up,Completed,30\n2024-03-05T12:00:00Z,Ava,Procedure,Completed,60\n2024-03-05T15:00:00Z,Cho,Follow-up,Cancelled,45\n2024-03-05T16:00:00Z,Ben,Procedure,Cancelled,15\n2024-03-06T08:00:00Z,Ava,Intake,Completed,45\n2024-03-06T10:00:00Z,Ben,Intake,Completed,60\n2024-03-06T13:00:00Z,Cho,Follow-up,Completed,15\n2024-03-06T15:00:00Z,Ben,Follow-up,Completed,15\n2024-03-06T16:30:00Z,Cho,Review,Cancelled,45\n2024-03-07T08:00:00Z,Ava,Review,Completed,30\n2024-03-07T08:30:00Z,Cho,Procedure,Completed,45\n2024-03-07T11:30:00Z,Ben,Follow-up,Completed,15\n2024-03-07T12:00:00Z,Cho,Intake,Completed,15\n2024-03-07T14:00:00Z,Ava,Review,Completed,30\n2024-03-07T14:30:00Z,Ben,Procedure,Completed,60\n2024-03-07T15:30:00Z,Cho,Follow-up,Completed,60\n2024-03-08T08:00:00Z,Ben,Intake,No-show,30\n2024-03-08T08:30:00Z,Ava,Intake,Completed,45\n2024-03-08T09:00:00Z,Dev,Procedure,Completed,15\n2024-03-08T12:00:00Z,Ben,Procedure,Completed,60\n2024-03-08T12:30:00Z,Ava,Intake,Completed,60\n2024-03-08T14:00:00Z,Ava,Review,Completed,30\n"}]);</script>
 <script id="rh-boot">/* Report Hub application shell (v1.0). Not a reusable component: it wires the components together for the hub page and the report page.
  * Mode comes from <meta name="rh-mode">: "hub" (library + editor) or "report" (a single report opened from its own folder/file).
  * Everything is local: no network, no server. */
@@ -4420,8 +4775,8 @@ else if (typeof exports === 'object'){
   "use strict";
   var RH = window.RH, $ = function (id) { return document.getElementById(id); };
   var Cfg = RH.get("rh-config"), Pkg = RH.get("rh-package"), Ing = RH.get("rh-ingest"), Pr = RH.get("rh-profile"), Cl = RH.get("rh-clean"), G = RH.get("rh-grid"), B = RH.get("rh-bind"), P = RH.get("rh-panels"),
-      V = RH.get("rh-values"), UI = RH.get("rh-ui"), St = RH.get("rh-store"), E = RH.get("rh-export"), Sm = RH.get("rh-sample"), Mp = RH.get("rh-map"), Src = RH.get("rh-sources"), Sq = RH.get("rh-sqlite"), esc = RH.escapeHtml;
-  var modeMeta = document.querySelector('meta[name="rh-mode"]'), MODE = modeMeta ? modeMeta.content : "hub", cur = null, grids = {}, ctl = {}, editMode = true, unsub = null;
+      V = RH.get("rh-values"), UI = RH.get("rh-ui"), St = RH.get("rh-store"), E = RH.get("rh-export"), Sm = RH.get("rh-sample"), Mp = RH.get("rh-map"), Src = RH.get("rh-sources"), Sq = RH.get("rh-sqlite"), Fl = RH.get("rh-filters"), esc = RH.escapeHtml;
+  var modeMeta = document.querySelector('meta[name="rh-mode"]'), MODE = modeMeta ? modeMeta.content : "hub", cur = null, grids = {}, ctl = {}, editMode = true, unsub = null, filters = Fl ? Fl.create() : null, fsilent = false;
 
   /* ---------- shell ---------- */
   $("app").innerHTML = $("rh-shell").textContent;
@@ -4446,7 +4801,7 @@ else if (typeof exports === 'object'){
   function setStatus() { var s = $("r-status"); s.textContent = cur.dirty ? "unsaved changes" : "saved"; s.className = "chip " + (cur.dirty ? "warn" : "ok"); }
   var APP = "Report Hub " + RH.APP_VERSION;
   function touch() { if (!cur.dirty) { cur.dirty = true; manifest().meta.app = APP; manifest().meta.generated = new Date().toISOString(); $("r-gen").textContent = manifest().meta.generated.slice(0, 10); } setStatus(); }
-  function snapshot() { return { manifest: JSON.parse(JSON.stringify(manifest())), files: cur.pkg.files }; }
+function snapshot() { var m = JSON.parse(JSON.stringify(manifest())), f = filters ? filters.get() : {}; if (Object.keys(f).length) m.filters = f; else delete m.filters; return { manifest: m, files: cur.pkg.files }; }
   window.addEventListener("beforeunload", function (e) { if (cur && cur.dirty) { e.preventDefault(); e.returnValue = ""; } });
 
   function renderHeader() {
@@ -4633,7 +4988,7 @@ else if (typeof exports === 'object'){
   })();
 
   /* ---------- grids ---------- */
-  var env = { getFrame: function () { return cur && cur.frame; }, columns: function () { return cur && cur.frame ? cur.frame.cols.map(function (c) { return { name: c.name, type: c.type }; }) : []; } };
+  var env = { getFrame: function (except) { var f = cur && cur.frame; return f && filters ? filters.apply(f, { except: except }) : f; }, columns: function () { return cur && cur.frame ? cur.frame.cols.map(function (c) { return { name: c.name, type: c.type }; }) : []; } };
   function mountGrid(key, el) {
     if (grids[key]) grids[key].destroy();
     grids[key] = G.mount($(el), { layout: manifest()[key === "analysis" ? "layout" : "summary"] || [], defaults: P.defaults, title: P.title,
@@ -4642,6 +4997,7 @@ else if (typeof exports === 'object'){
   }
   function mountGrids() { mountGrid("analysis", "grid-analysis"); mountGrid("summary", "grid-summary"); renderTools(); }
   function refreshPanels() { ["analysis", "summary"].forEach(function (k) { var g = grids[k]; if (!g) return; g.getLayout().forEach(function (p) { var i = g.getInstance(p.id); if (i && i.refresh) i.refresh(); }); }); renderTools(); }
+  if (filters) filters.subscribe(function () { if (fsilent || !cur) return; refreshPanels(); touch(); });
   function addComponent(c) { var g = (c === "rh-kpi" || c === "rh-narrative") ? grids.summary : grids.analysis; if (g) g.add({ component: c }); }
   var vt = 0;
   function renderTools() {
@@ -4653,6 +5009,7 @@ else if (typeof exports === 'object'){
   async function openReport(pkg, o) {
     o = o || {}; if (unsub) { unsub(); unsub = null; }
     V.clear(); cur = { id: o.id || null, pkg: { manifest: Cfg.migrate(pkg.manifest), files: pkg.files || {} }, dirty: !!o.dirty, frame: null, raw: null, parsed: {}, combo: null, dbs: {} };
+    if (filters) { fsilent = true; try { filters.fromJSON((pkg.manifest && pkg.manifest.filters) || {}); } catch (e) { filters.clearAll(); } fsilent = false; }
     showView("report"); renderHeader(); setStatus(); setEdit(o.edit !== false); $("r-save").hidden = MODE === "report"; $("r-back").hidden = MODE === "report"; problemsChip(o.problems || []);
     $("sec-data").open = !(o.collapseData);
     await loadData(); renderHeader();
@@ -4675,6 +5032,12 @@ else if (typeof exports === 'object'){
   $("x-html").onclick = function () { try { var s = snapshot(); E.download(slug(s.manifest.meta.title) + ".html", E.standaloneHtml(s, pageParts()), "text/html"); toast("Standalone HTML downloaded", "ok"); } catch (e) { toast(e.message, "bad"); } };
   $("x-json").onclick = function () { var s = snapshot(), f = Pkg.buildFiles(s); E.download("manifest.json", f["manifest.json"], "application/json"); };
   $("x-csv").onclick = function () { if (!cur.frame) return toast("No data loaded", "warn"); E.download(slug(manifest().meta.title) + "_cleaned.csv", cur.frame.toCSV(), "text/csv"); };
+  $("x-sqlite").onclick = function () {
+    if (!cur.frame) return toast("No data loaded", "warn");
+    E.sqliteBytes(cur.frame, { table: "data", schema: dataEntry().schema })
+      .then(function (b) { E.download(slug(manifest().meta.title) + ".sqlite", b, "application/vnd.sqlite3"); toast("SQLite downloaded", "ok"); })
+      .catch(function (e) { toast(e.message, "bad"); });
+  };
   $("x-print").onclick = function () { E.print(); };
 
   /* ---------- hub ---------- */
@@ -4748,7 +5111,7 @@ else if (typeof exports === 'object'){
   $("hub-dirinput").onchange = function (e) { importFileList(e.target.files); e.target.value = ""; };
 
   /* ---------- start ---------- */
-  window.__RH_APP__ = { openReport: openReport, importMap: importMap, renderHub: renderHub, state: function () { return cur; }, grids: function () { return grids; }, setEdit: setEdit };
+  window.__RH_APP__ = { openReport: openReport, importMap: importMap, renderHub: renderHub, state: function () { return cur; }, grids: function () { return grids; }, setEdit: setEdit, filters: filters };
   function startReportMode() {
     var m = null; try { m = Cfg.fromWindow(); } catch (e) { m = null; }
     if (!m) { showView("hub"); $("hub-meta").textContent = "This report page has no manifest.js next to it. Open the hub instead."; return; }

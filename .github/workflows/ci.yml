@@ -1,0 +1,99 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_PATH: ${{ github.workspace }}/node_modules
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22   # node:sqlite (tools/refresh_sqlite.js, e2e sqlite test) needs 22.5+
+
+      - name: Install dev-only test deps (never shipped)
+        run: npm install --no-save --no-audit --no-fund jsdom fake-indexeddb
+
+      - name: Sources must be LF (CRLF breaks the e2e byte round trip)
+        run: |
+          if git grep -lI $'\r' -- 'components/*.js' 'src/*'; then echo "CRLF found in files above"; exit 1; fi
+
+      - name: Unit suites
+        run: |
+          fail=0
+          for t in m1 m2 m3 m5 map calendar paste bind sources sqlite pivot; do
+            echo "== tests/test_$t.js"
+            node tests/test_$t.js || { echo "::error::test_$t failed"; fail=1; }
+          done
+          exit $fail
+
+      - name: Build + zero-dependency shipping gate
+        working-directory: build
+        run: |
+          set -e
+          node build.js
+          node shipping_check.js
+
+      - name: Committed hub.html / SampleReport match a fresh build
+        continue-on-error: ${{ github.ref != 'refs/heads/main' }}
+        run: git diff --exit-code --stat -- hub.html reports
+
+      - name: DOM + e2e suites (against the fresh build)
+        working-directory: tests
+        run: |
+          set -e
+          node dom_m4.node.js ..
+          node dom_m4_demo.node.js ..
+          node e2e_m5.node.js ..
+
+      - name: Upload build output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: report-hub-build
+          path: |
+            hub.html
+            reports/SampleReport
+            docs/shipping-check.txt
+          if-no-files-found: warn
+
+  release:
+    needs: test
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build + gate
+        working-directory: build
+        run: |
+          set -e
+          node build.js
+          node shipping_check.js
+      - name: Publish release assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          (cd reports/SampleReport && zip -r ../../SampleReport.zip .)
+          gh release create "$GITHUB_REF_NAME" hub.html SampleReport.zip --generate-notes

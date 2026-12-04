@@ -5,8 +5,8 @@
   "use strict";
   var RH = window.RH, $ = function (id) { return document.getElementById(id); };
   var Cfg = RH.get("rh-config"), Pkg = RH.get("rh-package"), Ing = RH.get("rh-ingest"), Pr = RH.get("rh-profile"), Cl = RH.get("rh-clean"), G = RH.get("rh-grid"), B = RH.get("rh-bind"), P = RH.get("rh-panels"),
-      V = RH.get("rh-values"), UI = RH.get("rh-ui"), St = RH.get("rh-store"), E = RH.get("rh-export"), Sm = RH.get("rh-sample"), Mp = RH.get("rh-map"), Src = RH.get("rh-sources"), Sq = RH.get("rh-sqlite"), esc = RH.escapeHtml;
-  var modeMeta = document.querySelector('meta[name="rh-mode"]'), MODE = modeMeta ? modeMeta.content : "hub", cur = null, grids = {}, ctl = {}, editMode = true, unsub = null;
+      V = RH.get("rh-values"), UI = RH.get("rh-ui"), St = RH.get("rh-store"), E = RH.get("rh-export"), Sm = RH.get("rh-sample"), Mp = RH.get("rh-map"), Src = RH.get("rh-sources"), Sq = RH.get("rh-sqlite"), Fl = RH.get("rh-filters"), esc = RH.escapeHtml;
+  var modeMeta = document.querySelector('meta[name="rh-mode"]'), MODE = modeMeta ? modeMeta.content : "hub", cur = null, grids = {}, ctl = {}, editMode = true, unsub = null, filters = Fl ? Fl.create() : null, fsilent = false;
 
   /* ---------- shell ---------- */
   $("app").innerHTML = $("rh-shell").textContent;
@@ -31,7 +31,7 @@
   function setStatus() { var s = $("r-status"); s.textContent = cur.dirty ? "unsaved changes" : "saved"; s.className = "chip " + (cur.dirty ? "warn" : "ok"); }
   var APP = "Report Hub " + RH.APP_VERSION;
   function touch() { if (!cur.dirty) { cur.dirty = true; manifest().meta.app = APP; manifest().meta.generated = new Date().toISOString(); $("r-gen").textContent = manifest().meta.generated.slice(0, 10); } setStatus(); }
-  function snapshot() { return { manifest: JSON.parse(JSON.stringify(manifest())), files: cur.pkg.files }; }
+function snapshot() { var m = JSON.parse(JSON.stringify(manifest())), f = filters ? filters.get() : {}; if (Object.keys(f).length) m.filters = f; else delete m.filters; return { manifest: m, files: cur.pkg.files }; }
   window.addEventListener("beforeunload", function (e) { if (cur && cur.dirty) { e.preventDefault(); e.returnValue = ""; } });
 
   function renderHeader() {
@@ -218,7 +218,7 @@
   })();
 
   /* ---------- grids ---------- */
-  var env = { getFrame: function () { return cur && cur.frame; }, columns: function () { return cur && cur.frame ? cur.frame.cols.map(function (c) { return { name: c.name, type: c.type }; }) : []; } };
+  var env = { getFrame: function (except) { var f = cur && cur.frame; return f && filters ? filters.apply(f, { except: except }) : f; }, columns: function () { return cur && cur.frame ? cur.frame.cols.map(function (c) { return { name: c.name, type: c.type }; }) : []; } };
   function mountGrid(key, el) {
     if (grids[key]) grids[key].destroy();
     grids[key] = G.mount($(el), { layout: manifest()[key === "analysis" ? "layout" : "summary"] || [], defaults: P.defaults, title: P.title,
@@ -227,6 +227,7 @@
   }
   function mountGrids() { mountGrid("analysis", "grid-analysis"); mountGrid("summary", "grid-summary"); renderTools(); }
   function refreshPanels() { ["analysis", "summary"].forEach(function (k) { var g = grids[k]; if (!g) return; g.getLayout().forEach(function (p) { var i = g.getInstance(p.id); if (i && i.refresh) i.refresh(); }); }); renderTools(); }
+  if (filters) filters.subscribe(function () { if (fsilent || !cur) return; refreshPanels(); touch(); });
   function addComponent(c) { var g = (c === "rh-kpi" || c === "rh-narrative") ? grids.summary : grids.analysis; if (g) g.add({ component: c }); }
   var vt = 0;
   function renderTools() {
@@ -238,6 +239,7 @@
   async function openReport(pkg, o) {
     o = o || {}; if (unsub) { unsub(); unsub = null; }
     V.clear(); cur = { id: o.id || null, pkg: { manifest: Cfg.migrate(pkg.manifest), files: pkg.files || {} }, dirty: !!o.dirty, frame: null, raw: null, parsed: {}, combo: null, dbs: {} };
+    if (filters) { fsilent = true; try { filters.fromJSON((pkg.manifest && pkg.manifest.filters) || {}); } catch (e) { filters.clearAll(); } fsilent = false; }
     showView("report"); renderHeader(); setStatus(); setEdit(o.edit !== false); $("r-save").hidden = MODE === "report"; $("r-back").hidden = MODE === "report"; problemsChip(o.problems || []);
     $("sec-data").open = !(o.collapseData);
     await loadData(); renderHeader();
@@ -260,6 +262,12 @@
   $("x-html").onclick = function () { try { var s = snapshot(); E.download(slug(s.manifest.meta.title) + ".html", E.standaloneHtml(s, pageParts()), "text/html"); toast("Standalone HTML downloaded", "ok"); } catch (e) { toast(e.message, "bad"); } };
   $("x-json").onclick = function () { var s = snapshot(), f = Pkg.buildFiles(s); E.download("manifest.json", f["manifest.json"], "application/json"); };
   $("x-csv").onclick = function () { if (!cur.frame) return toast("No data loaded", "warn"); E.download(slug(manifest().meta.title) + "_cleaned.csv", cur.frame.toCSV(), "text/csv"); };
+  $("x-sqlite").onclick = function () {
+    if (!cur.frame) return toast("No data loaded", "warn");
+    E.sqliteBytes(cur.frame, { table: "data", schema: dataEntry().schema })
+      .then(function (b) { E.download(slug(manifest().meta.title) + ".sqlite", b, "application/vnd.sqlite3"); toast("SQLite downloaded", "ok"); })
+      .catch(function (e) { toast(e.message, "bad"); });
+  };
   $("x-print").onclick = function () { E.print(); };
 
   /* ---------- hub ---------- */
@@ -333,7 +341,7 @@
   $("hub-dirinput").onchange = function (e) { importFileList(e.target.files); e.target.value = ""; };
 
   /* ---------- start ---------- */
-  window.__RH_APP__ = { openReport: openReport, importMap: importMap, renderHub: renderHub, state: function () { return cur; }, grids: function () { return grids; }, setEdit: setEdit };
+  window.__RH_APP__ = { openReport: openReport, importMap: importMap, renderHub: renderHub, state: function () { return cur; }, grids: function () { return grids; }, setEdit: setEdit, filters: filters };
   function startReportMode() {
     var m = null; try { m = Cfg.fromWindow(); } catch (e) { m = null; }
     if (!m) { showView("hub"); $("hub-meta").textContent = "This report page has no manifest.js next to it. Open the hub instead."; return; }
