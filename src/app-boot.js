@@ -31,7 +31,7 @@
   function setStatus() { var s = $("r-status"); s.textContent = cur.dirty ? "unsaved changes" : "saved"; s.className = "chip " + (cur.dirty ? "warn" : "ok"); }
   var APP = "Report Hub " + RH.APP_VERSION;
   function touch() { if (!cur.dirty) { cur.dirty = true; manifest().meta.app = APP; manifest().meta.generated = new Date().toISOString(); $("r-gen").textContent = manifest().meta.generated.slice(0, 10); } setStatus(); }
-  function snapshot() { var m = JSON.parse(JSON.stringify(manifest())); if (filters && Object.keys(filters.get()).length) m.filters = filters.get(); return { manifest: m, files: cur.pkg.files }; }
+function snapshot() { var m = JSON.parse(JSON.stringify(manifest())), f = filters ? filters.get() : {}; if (Object.keys(f).length) m.filters = f; else delete m.filters; return { manifest: m, files: cur.pkg.files }; }
   window.addEventListener("beforeunload", function (e) { if (cur && cur.dirty) { e.preventDefault(); e.returnValue = ""; } });
 
   function renderHeader() {
