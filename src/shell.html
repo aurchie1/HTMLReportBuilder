@@ -10,9 +10,44 @@
   <main>
     <section id="v-hub" aria-labelledby="hub-h">
       <div class="top"><div><p class="eyebrow">Report Hub <span id="hub-ver"></span></p><h1 id="hub-h">Reports</h1><div class="meta" id="hub-meta">stored in this browser (IndexedDB) · export a folder for a durable copy</div></div>
-        <div class="row"><button class="btn pri" id="hub-new">New report</button><button class="btn" id="hub-sample">Create sample report</button><button class="btn" id="hub-folder">Import folder…</button><button class="btn" id="hub-files">Import zip / files…</button><input type="file" id="hub-input" multiple hidden><input type="file" id="hub-dirinput" webkitdirectory hidden></div></div>
+        <div class="row"><button class="btn pri" id="hub-new">New report</button><button class="btn" id="hub-personal">Personal Hub</button><button class="btn" id="hub-sample">Create sample report</button><button class="btn" id="hub-folder">Import folder…</button><button class="btn" id="hub-files">Import zip / files…</button><input type="file" id="hub-input" multiple hidden><input type="file" id="hub-dirinput" webkitdirectory hidden></div></div>
       <div class="hubdrop" id="hub-drop" tabindex="0" role="button" aria-label="Drop a report folder, zip, or manifest and data files to import">Drop a report folder, <code>.zip</code>, or <code>manifest.json</code> + data files here to import</div>
       <div id="cards" class="cards" aria-live="polite"></div>
+    </section>
+    <section id="v-personal" hidden aria-labelledby="personal-h">
+      <div class="top">
+        <div><p class="eyebrow">Local workspace</p><h1 id="personal-h">Personal Hub</h1><div class="meta">tasks, projects, calendar, and notes · stored only in this browser</div></div>
+        <div class="row"><button class="btn" id="personal-export">Export JSON</button><button class="btn" id="personal-clear">Clear workspace</button></div>
+      </div>
+      <div class="personal-grid" id="personal-stats"></div>
+      <div class="personal-layout">
+        <section class="panel"><div class="ph"><h2>Tasks</h2><span class="tag" id="task-count"></span></div>
+          <form id="task-form" class="personal-form">
+            <input id="task-title" aria-label="Task title" placeholder="New task" required>
+            <select id="task-project" aria-label="Project"></select>
+            <input id="task-due" aria-label="Due date" type="date">
+            <select id="task-priority" aria-label="Priority"><option value="medium">Medium</option><option value="high">High</option><option value="low">Low</option></select>
+            <button class="btn pri" type="submit">Add task</button>
+          </form>
+          <div id="task-list" class="personal-list"></div>
+        </section>
+        <section class="panel"><div class="ph"><h2>Calendar</h2><span class="tag">upcoming</span></div>
+          <form id="event-form" class="personal-form">
+            <input id="event-title" aria-label="Event title" placeholder="Event" required>
+            <input id="event-date" aria-label="Event date" type="datetime-local" required>
+            <button class="btn pri" type="submit">Add event</button>
+          </form>
+          <div id="event-list" class="personal-list"></div>
+        </section>
+        <section class="panel"><div class="ph"><h2>Projects</h2><span class="tag">organize work</span></div>
+          <form id="project-form" class="personal-form"><input id="project-title" aria-label="Project name" placeholder="Project name" required><button class="btn pri" type="submit">Add</button></form>
+          <div id="project-list" class="personal-list"></div>
+        </section>
+        <section class="panel"><div class="ph"><h2>Notes</h2><span class="tag">quick capture</span></div>
+          <form id="note-form" class="personal-form"><input id="note-title" aria-label="Note title" placeholder="Title"><textarea id="note-body" aria-label="Note" placeholder="Write a note"></textarea><button class="btn pri" type="submit">Save note</button></form>
+          <div id="note-list" class="personal-list"></div>
+        </section>
+      </div>
     </section>
     <section id="v-report" hidden>
       <div class="rbar" id="bar">
