@@ -1,6 +1,17 @@
 # Changelog
 
-## Unreleased
+
+# Unreleased
+
+## 1.1.0 - 2026-12-04
+
+- Cross-panel filters (rh-filters), saved with the report. rh-pareto and rh-box honor them.
+
+- Box plots (Chart.box, rh-box panel) and a Data profile panel (rh-profile), with box narrative tokens (.q1, .q3, .iqr, .outliers).
+
+- Pivot cross-tab panel (rh-pivot).
+
+- SQLite export button that downloads the current table as a .db file.
 
 - Histograms, scatter, KPI, and summary-table estimates now have per-model 80–99% confidence controls; intervals recalculate and report their confidence level, with actual median-interval coverage shown. Calendar grids scroll when tall, with weekday headings kept visible.
 - Data entry accepts editable CSV, TSV, and JSON text, with validation, live row/column counts, and JSON formatting before ingest.

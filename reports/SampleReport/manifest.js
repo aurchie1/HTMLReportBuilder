@@ -20,6 +20,7 @@ window.__RH_MANIFEST__ = {
     "rh-package": "1.1.0",
     "rh-panels": "1.3.0",
     "rh-paste": "1.1.0",
+    "rh-personal": "1.0.0",
     "rh-pivot": "1.0.0",
     "rh-profile": "1.0.0",
     "rh-sample": "1.0.0",
@@ -163,7 +164,7 @@ window.__RH_MANIFEST__ = {
     }
   ],
   "meta": {
-    "app": "Report Hub 1.0.0",
+    "app": "Report Hub 1.1.0",
     "author": "Report Hub sample",
     "generated": "2026-11-27T00:00:00.000Z",
     "source": "synthetic_clinic.csv (seeded, no real data)",

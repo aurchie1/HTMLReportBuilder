@@ -19,7 +19,7 @@
   "use strict";
   var RH = root.RH = root.RH || {};
   if (RH.core) return; // idempotent when inlined twice
-  RH.APP_VERSION = "1.0.0"; // Report Hub release; bump together with CHANGELOG.md
+  RH.APP_VERSION = "1.1.0"; // Report Hub release; bump together with CHANGELOG.md
 
   /* ---------- registry ---------- */
   var registry = Object.create(null);
