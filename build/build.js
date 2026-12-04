@@ -2,7 +2,7 @@
 // Usage: node build.js   (run from ReportHub/build)
 const fs = require("fs"), vm = require("vm"), path = require("path");
 const root = path.join(__dirname, ".."), comp = path.join(root, "components");
-const ORDER = ["rh-core", "rh-math", "rh-config", "rh-worker", "rh-ingest", "rh-paste", "rh-sqljs", "rh-sqlite", "rh-frame", "rh-map", "rh-sources", "rh-profile", "rh-clean", "rh-describe", "rh-chart", "rh-values", "rh-kpi", "rh-narrative", "rh-ui", "rh-grid", "rh-bind", "rh-panels", "rh-calendar", "rh-pivot", "rh-package", "rh-store", "rh-templates", "rh-sample", "rh-export"];
+const ORDER = ["rh-core", "rh-math", "rh-config", "rh-worker", "rh-ingest", "rh-paste", "rh-sqljs", "rh-sqlite", "rh-frame", "rh-filters", "rh-map", "rh-sources", "rh-profile", "rh-clean", "rh-describe", "rh-chart", "rh-values", "rh-kpi", "rh-narrative", "rh-ui", "rh-grid", "rh-bind", "rh-panels", "rh-calendar", "rh-pivot", "rh-package", "rh-store", "rh-templates", "rh-sample", "rh-export"];
 const read = p => fs.readFileSync(p, "utf8");
 for (const n of ORDER) vm.runInThisContext(read(path.join(comp, n + ".js")), { filename: n + ".js" });   // same sources the page will run
 const RH = globalThis.RH, E = RH.get("rh-export"), Cfg = RH.get("rh-config"), Ing = RH.get("rh-ingest"), P = RH.get("rh-panels"), Pr = RH.get("rh-profile"), Sm = RH.get("rh-sample"), Pkg = RH.get("rh-package");
