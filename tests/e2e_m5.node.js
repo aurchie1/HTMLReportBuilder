@@ -149,7 +149,7 @@ const txt = u8 => Buffer.from(u8).toString("utf8");
       const box = w.document.querySelector(".rh-sql"); if (q) { const ta = box.querySelector("textarea"); ta.value = q; ta.dispatchEvent(new w.Event("input")); box.querySelector("[data-a=run]").click(); } box.querySelector("[data-a=use]").click(); };
     pick("r-drop", new File([dbBytes], "shop.db")); await dlg("SELECT id, cust, amount FROM orders WHERE amount >= 20");
     await waitFor(() => w.__RH_APP__.state().raw && w.__RH_APP__.state().raw.nrows === 30, 15000, "primary from sqlite");
-    let m = w.__RH_APP__.state().pkg.manifest; eq(m.data[0].file, "data/data.csv"); eq(m.data[0].label, "shop.db"); eq(m.meta.app, "Report Hub " + w.RH.APP_VERSION); eq(w.document.getElementById("hub-ver").textContent, "1.0.0"); eq(m.data[0].sqlite.query, "SELECT id, cust, amount FROM orders WHERE amount >= 20");
+    let m = w.__RH_APP__.state().pkg.manifest; eq(m.data[0].file, "data/data.csv"); eq(m.data[0].label, "shop.db"); eq(m.meta.app, "Report Hub " + w.RH.APP_VERSION); eq(w.document.getElementById("hub-ver").textContent, w.RH.APP_VERSION); eq(m.data[0].sqlite.query, "SELECT id, cust, amount FROM orders WHERE amount >= 20");
     ok(!Object.keys(w.__RH_APP__.state().pkg.files).some(k => /\.db$/.test(k)), "the .db is not stored in the report");
     ok(/SQL: SELECT id, cust/.test($(w, "sources").textContent), "query shown on the primary card");
     pick("src-drop", new File([dbBytes], "shop.db")); await dlg("SELECT cust, name FROM customers");
