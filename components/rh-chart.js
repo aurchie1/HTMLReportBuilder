@@ -240,6 +240,55 @@
       var empty = "No Pareto categories to display";
       return { svg: wrapSvg(W, H, empty, "<text x='" + (W / 2) + "' y='" + (H / 2) + "' text-anchor='middle'>" + esc(empty) + "</text>"), legend: "", caption: empty + ".", model: { items: [], total: data.total, missing: data.missing } };
     }
+    // rh-chart.js — insert after paretoSvg, before "DOM mounting"
+function quantile7(s, p) { var h = (s.length - 1) * p, lo = Math.floor(h), hi = Math.ceil(h); return s[lo] + (h - lo) * (s[hi] - s[lo]); }
+function boxData(o) {
+  var groups = o.groups, k = o.whisker == null ? 1.5 : +o.whisker, miss = 0;
+  if (!groups) {
+    var map = {}, order = [];
+    (o.values || []).forEach(function (v, i) { var g = o.group ? o.group[i] : "All"; if (g === null || g === undefined) { miss++; return; } g = String(g); if (!map[g]) { map[g] = []; order.push(g); } map[g].push(v); });
+    groups = order.map(function (g) { return { name: g, values: map[g] }; });
+  }
+  var items = groups.map(function (g) {
+    var v = [], i, x, sum = 0;
+    for (i = 0; i < g.values.length; i++) { x = g.values[i]; if (x === null || x === undefined || x !== x) { miss++; continue; } v.push(+x); sum += +x; }
+    v.sort(function (a, b) { return a - b; });
+    if (!v.length) return { name: String(g.name), n: 0, out: [] };
+    var q1 = quantile7(v, 0.25), med = quantile7(v, 0.5), q3 = quantile7(v, 0.75), iqr = q3 - q1, fl = q1 - k * iqr, fh = q3 + k * iqr, wl = v[v.length - 1], wh = v[0], out = [];
+    v.forEach(function (y) { if (y < fl || y > fh) out.push(y); else { if (y < wl) wl = y; if (y > wh) wh = y; } });
+    return { name: String(g.name), n: v.length, q1: q1, med: med, q3: q3, wlo: wl, whi: wh, mean: sum / v.length, out: out };
+  });
+  return { items: items, k: k, missing: miss };
+}
+function boxSvg(o, W, H) {
+  var d = boxData(o), its = d.items, shown = its.filter(function (g) { return g.n; }), xl = o.xLabel || "", yl = o.yLabel || "value";
+  if (!shown.length) { var e = "No box plot data to display"; return { svg: wrapSvg(W, H, e, "<text x='" + (W / 2) + "' y='" + (H / 2) + "' text-anchor='middle'>" + esc(e) + "</text>"), legend: "", caption: e + ".", model: d }; }
+  var lo = Infinity, hi = -Infinity;
+  shown.forEach(function (g) { lo = Math.min(lo, g.wlo, g.out.length ? Math.min.apply(null, g.out) : Infinity); hi = Math.max(hi, g.whi, g.out.length ? Math.max.apply(null, g.out) : -Infinity); });
+  var yt = niceTicks(lo, hi, 6), m = layout(W, H, yt.ticks.map(function (v) { return fmtTick(v, yt.step); }), "", yl); m.b = 42 + (xl ? 16 : 0);
+  var ys = lin(yt.lo, yt.hi, H - m.b, m.t), x0 = m.l, x1 = W - m.r, bw = (x1 - x0) / its.length, bx = Math.min(64, bw * 0.6), s = "";
+  yt.ticks.forEach(function (v) { var y = ys(v); s += "<line class='gl' x1='" + m.l + "' x2='" + x1 + "' y1='" + n2(y) + "' y2='" + n2(y) + "'/><text x='" + (m.l - 8) + "' y='" + n2(y + 4) + "' text-anchor='end'>" + esc(fmtTick(v, yt.step)) + "</text>"; });
+  s += "<line class='ax' x1='" + m.l + "' x2='" + x1 + "' y1='" + (H - m.b) + "' y2='" + (H - m.b) + "'/><line class='ax' x1='" + m.l + "' x2='" + m.l + "' y1='" + m.t + "' y2='" + (H - m.b) + "'/>";
+  its.forEach(function (g, i) {
+    var cx = x0 + bw * (i + 0.5), c = col(i), lab = g.name.length > 14 ? g.name.slice(0, 13) + "…" : g.name;
+    s += "<text x='" + n2(cx) + "' y='" + (H - m.b + 16) + "' text-anchor='" + (its.length > 6 ? "end" : "middle") + "'" + (its.length > 6 ? " transform='rotate(-35 " + n2(cx) + " " + (H - m.b + 16) + ")'" : "") + ">" + esc(lab) + "</text>";
+    if (!g.n) return;
+    var tip = g.name + " n=" + g.n + " · median " + ftoa(g.med) + " · Q1 " + ftoa(g.q1) + " · Q3 " + ftoa(g.q3) + " · whiskers [" + ftoa(g.wlo) + ", " + ftoa(g.whi) + "] · " + g.out.length + " outliers";
+    s += "<line x1='" + n2(cx) + "' x2='" + n2(cx) + "' y1='" + n2(ys(g.whi)) + "' y2='" + n2(ys(g.wlo)) + "' style='stroke:" + c + ";stroke-width:1.5'/>" +
+      "<line x1='" + n2(cx - bx / 4) + "' x2='" + n2(cx + bx / 4) + "' y1='" + n2(ys(g.whi)) + "' y2='" + n2(ys(g.whi)) + "' style='stroke:" + c + ";stroke-width:1.5'/>" +
+      "<line x1='" + n2(cx - bx / 4) + "' x2='" + n2(cx + bx / 4) + "' y1='" + n2(ys(g.wlo)) + "' y2='" + n2(ys(g.wlo)) + "' style='stroke:" + c + ";stroke-width:1.5'/>" +
+      "<rect data-tip='" + esc(tip) + "' x='" + n2(cx - bx / 2) + "' y='" + n2(ys(g.q3)) + "' width='" + n2(bx) + "' height='" + n2(Math.max(1, ys(g.q1) - ys(g.q3))) + "' rx='2' style='fill:" + c + ";opacity:.35;stroke:" + c + ";stroke-width:1.5'/>" +
+      "<line x1='" + n2(cx - bx / 2) + "' x2='" + n2(cx + bx / 2) + "' y1='" + n2(ys(g.med)) + "' y2='" + n2(ys(g.med)) + "' style='stroke:var(--ink,#e6edf5);stroke-width:2.5'/>" +
+      "<path data-tip='" + esc(g.name + " mean " + ftoa(g.mean)) + "' d='M" + n2(cx) + " " + n2(ys(g.mean) - 4) + "L" + n2(cx + 4) + " " + n2(ys(g.mean)) + "L" + n2(cx) + " " + n2(ys(g.mean) + 4) + "L" + n2(cx - 4) + " " + n2(ys(g.mean)) + "Z' style='fill:var(--ink,#e6edf5)'/>";
+    g.out.forEach(function (y) { s += "<circle data-tip='" + esc(g.name + " outlier " + ftoa(y)) + "' cx='" + n2(cx) + "' cy='" + n2(ys(y)) + "' r='2.8' style='fill:none;stroke:" + c + ";stroke-width:1.3'/>"; });
+  });
+  if (xl) s += "<text x='" + n2((m.l + x1) / 2) + "' y='" + (H - 4) + "' text-anchor='middle'>" + esc(xl) + "</text>";
+  s += "<text transform='rotate(-90 12 " + n2((m.t + H - m.b) / 2) + ")' x='12' y='" + n2((m.t + H - m.b) / 2) + "' text-anchor='middle'>" + esc(yl) + "</text>";
+  var nOut = shown.reduce(function (a, g) { return a + g.out.length; }, 0);
+  var cap = "Box plot of " + yl + " by " + (xl || "group") + ": " + shown.length + " group" + (shown.length > 1 ? "s" : "") + ", n=" + shown.reduce(function (a, g) { return a + g.n; }, 0) +
+    "; box = Q1 to Q3 (linear-interpolation quantiles), bar = median, diamond = mean; whiskers reach the most extreme points within " + d.k + "×IQR of the box, " + nOut + " points beyond them drawn individually" + (d.missing ? "; " + d.missing + " missing values dropped" : "") + ".";
+  return { svg: wrapSvg(W, H, cap, s), legend: legendHtml([{ color: col(0), label: "Q1–Q3" }, { color: "var(--ink,#e6edf5)", label: "Median (bar), mean (diamond)" }]), caption: cap, model: d };
+}
     var threshold = o.threshold === undefined ? 80 : +o.threshold;
     if (!(threshold >= 0 && threshold <= 100)) threshold = 80;
     var ymax = Math.max.apply(null, data.items.map(function (d) { return d.value; }).concat([1e-12]));
@@ -347,6 +396,7 @@
   }
   function svgPoint(box, e) { var svg = box.querySelector("svg"), r = svg.getBoundingClientRect(), vb = svg.viewBox.baseVal; return { x: (e.clientX - r.left) / r.width * vb.width, y: (e.clientY - r.top) / r.height * vb.height }; }
 
+  function box(el, o) { return mount(el, o, boxSvg, null); }
   function histogram(el, o) { return mount(el, o, histogramSvg, null); }
   function pareto(el, o) { return mount(el, o, paretoSvg, null); }
   function box(el, o) { return mount(el, o, boxSvg, null); }
