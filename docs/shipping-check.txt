@@ -1,5 +1,5 @@
 Report Hub shipping check
-Scanned 38 files (4037 KB of source) for: external URLs, CDN references, <link>, @import, ES imports, network APIs (fetch/XHR/WebSocket/beacon/importScripts),
+Scanned 41 files (4120 KB of source) for: external URLs, CDN references, <link>, @import, ES imports, network APIs (fetch/XHR/WebSocket/beacon/importScripts),
 eval/new Function/document.write, Workers from URL strings, and any <script src>/<a href>/<img src>... other than sibling package files (manifest.js, data/*.rhdata.js).
 Allowed: the SVG XML namespace identifier http://www.w3.org/2000/svg (an identifier, never requested).
 
@@ -19,6 +19,7 @@ ok   components/rh-config.js
 ok   components/rh-core.js
 ok   components/rh-describe.js
 ok   components/rh-export.js
+ok   components/rh-filters.js
 ok   components/rh-frame.js
 ok   components/rh-grid.js
 ok   components/rh-ingest.js
@@ -29,12 +30,14 @@ ok   components/rh-narrative.js
 ok   components/rh-package.js
 ok   components/rh-panels.js
 ok   components/rh-paste.js
+ok   components/rh-pivot.js
 ok   components/rh-profile.js
 ok   components/rh-sample.js
 ok   components/rh-sources.js
 ok   components/rh-sqlite.js
 ok   components/rh-sqljs.js
 ok   components/rh-store.js
+ok   components/rh-templates.js
 ok   components/rh-ui.js
 ok   components/rh-values.js
 ok   components/rh-worker.js
