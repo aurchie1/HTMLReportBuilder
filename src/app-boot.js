@@ -5,8 +5,8 @@
   "use strict";
   var RH = window.RH, $ = function (id) { return document.getElementById(id); };
   var Cfg = RH.get("rh-config"), Pkg = RH.get("rh-package"), Ing = RH.get("rh-ingest"), Pr = RH.get("rh-profile"), Cl = RH.get("rh-clean"), G = RH.get("rh-grid"), B = RH.get("rh-bind"), P = RH.get("rh-panels"),
-      V = RH.get("rh-values"), UI = RH.get("rh-ui"), St = RH.get("rh-store"), E = RH.get("rh-export"), Sm = RH.get("rh-sample"), Mp = RH.get("rh-map"), Src = RH.get("rh-sources"), Sq = RH.get("rh-sqlite"), Fl = RH.get("rh-filters"), Personal = RH.get("rh-personal"), esc = RH.escapeHtml;
-  var modeMeta = document.querySelector('meta[name="rh-mode"]'), MODE = modeMeta ? modeMeta.content : "hub", cur = null, grids = {}, ctl = {}, editMode = true, unsub = null, filters = Fl ? Fl.create() : null, fsilent = false;
+      V = RH.get("rh-values"), UI = RH.get("rh-ui"), St = RH.get("rh-store"), E = RH.get("rh-export"), Sm = RH.get("rh-sample"), Mp = RH.get("rh-map"), Src = RH.get("rh-sources"), Sq = RH.get("rh-sqlite"), esc = RH.escapeHtml;
+  var modeMeta = document.querySelector('meta[name="rh-mode"]'), MODE = modeMeta ? modeMeta.content : "hub", cur = null, grids = {}, ctl = {}, editMode = true, unsub = null;
 
   /* ---------- shell ---------- */
   $("app").innerHTML = $("rh-shell").textContent;
@@ -17,79 +17,13 @@
   function slug(s) { return String(s || "report").replace(/[^\w.-]+/g, "_").replace(/^_+|_+$/g, "") || "report"; }
   function utf8(s) { return RH.utf8(s); }
   function showView(v) {
-    $("v-hub").hidden = v !== "hub"; $("v-personal").hidden = v !== "personal"; $("v-report").hidden = v !== "report";
+    $("v-hub").hidden = v !== "hub"; $("v-report").hidden = v !== "report";
     var nav = $("nav"); nav.innerHTML = "";
-    var items = v === "hub" ? [["Reports", "v-hub"], ["Personal", "__personal"]] : v === "personal" ? [["Reports", "__hub"], ["Personal", "v-personal"]] : (MODE === "hub" ? [["← Hub", "__hub"], ["Personal", "__personal"]] : [["Personal", "__personal"]]).concat([["Data", "sec-data"], ["Analysis", "sec-analysis"], ["Summary", "sec-summary"], ["Export", "sec-export"]]);
+    var items = v === "hub" ? [["Reports", "v-hub"]] : (MODE === "hub" ? [["← Hub", "__hub"]] : []).concat([["Data", "sec-data"], ["Analysis", "sec-analysis"], ["Summary", "sec-summary"], ["Export", "sec-export"]]);
     items.forEach(function (it, i) { var a = document.createElement("a"); a.textContent = it[0]; a.tabIndex = 0; a.setAttribute("role", "link"); if (i === 0 && v === "hub") a.className = "on";
-      function go() { if (it[1] === "__hub") return v === "report" ? backToHub() : (showView("hub"), renderHub()); if (it[1] === "__personal") return showPersonal(); var el = $(it[1]); if (el) { if (el.tagName === "DETAILS") el.open = true; el.scrollIntoView({ behavior: "smooth", block: "start" }); } }
+      function go() { if (it[1] === "__hub") return backToHub(); var el = $(it[1]); if (el) { if (el.tagName === "DETAILS") el.open = true; el.scrollIntoView({ behavior: "smooth", block: "start" }); } }
       a.onclick = go; a.onkeydown = function (e) { if (e.key === "Enter") go(); }; nav.appendChild(a); });
   }
-
-  /* ---------- personal workspace ---------- */
-  var personal = Personal ? Personal.create({ key: "rh.personal.v1" }) : null;
-  function projectName(id) { var p = personal.get().projects.filter(function (x) { return x.id === id; })[0]; return p ? p.name : "Inbox"; }
-  function itemActions(title, onComplete, onRemove) {
-    var actions = document.createElement("div"); actions.className = "personal-actions";
-    if (onComplete) { var ok = document.createElement("button"); ok.type = "button"; ok.title = "Toggle complete"; ok.textContent = "✓"; ok.onclick = onComplete; actions.appendChild(ok); }
-    var rm = document.createElement("button"); rm.type = "button"; rm.title = "Delete " + title; rm.textContent = "×"; rm.onclick = onRemove; actions.appendChild(rm);
-    return actions;
-  }
-  function renderPersonal() {
-    if (!personal) { $("personal-stats").innerHTML = "<div class='personal-stat'><b>Unavailable</b><span>component missing</span></div>"; return; }
-    var data = personal.get(), s = personal.stats();
-    $("personal-stats").innerHTML = [
-      ["tasks", s.tasks, "Open tasks"], ["overdue", s.overdue, "Overdue"], ["projects", s.projects, "Projects"], ["events", s.events, "Upcoming"], ["notes", s.notes, "Notes"]
-    ].map(function (x) { return "<div class='personal-stat'><b>" + x[1] + "</b><span>" + esc(x[2]) + "</span></div>"; }).join("");
-    var projectSelect = $("task-project"); projectSelect.innerHTML = data.projects.map(function (p) { return "<option value='" + esc(p.id) + "'>" + esc(p.name) + "</option>"; }).join("");
-    $("task-count").textContent = s.tasks + " open";
-    var taskList = $("task-list"); taskList.innerHTML = "";
-    data.tasks.slice().sort(function (a, b) { return (a.status === "done") - (b.status === "done") || (a.due || "9999").localeCompare(b.due || "9999"); }).forEach(function (t) {
-      var el = document.createElement("div"); el.className = "personal-item" + (t.status === "done" ? " done" : "");
-      var main = document.createElement("div"); main.className = "personal-item-main"; main.innerHTML = "<div class='personal-item-title'>" + esc(t.title) + "</div><div class='personal-item-meta'>" + esc(projectName(t.project)) + " · " + esc(t.priority) + (t.due ? " · due " + esc(t.due) : "") + "</div>";
-      el.appendChild(main); el.appendChild(itemActions("task", function () { personal.updateTask(t.id, { status: t.status === "done" ? "open" : "done" }); renderPersonal(); }, function () { personal.removeTask(t.id); renderPersonal(); }));
-      taskList.appendChild(el);
-    });
-    if (!data.tasks.length) taskList.innerHTML = "<div class='empty'>No tasks yet.</div>";
-
-    var eventList = $("event-list"); eventList.innerHTML = "";
-    data.events.slice().sort(function (a, b) { return new Date(a.date) - new Date(b.date); }).forEach(function (e) {
-      var el = document.createElement("div"); el.className = "personal-item";
-      var d = new Date(e.date);
-      el.innerHTML = "<div class='personal-item-main'><div class='personal-item-title'>" + esc(e.title) + "</div><div class='personal-item-meta'>" + esc(d.toLocaleString()) + "</div></div>";
-      el.appendChild(itemActions("event", null, function () { personal.removeEvent(e.id); renderPersonal(); }));
-      eventList.appendChild(el);
-    });
-    if (!data.events.length) eventList.innerHTML = "<div class='empty'>No upcoming events.</div>";
-
-    var projectList = $("project-list"); projectList.innerHTML = "";
-    data.projects.forEach(function (p) {
-      var count = data.tasks.filter(function (t) { return t.project === p.id && t.status !== "done"; }).length;
-      var el = document.createElement("div"); el.className = "personal-item"; el.innerHTML = "<div class='personal-item-main'><div class='personal-item-title'>" + esc(p.name) + "</div><div class='personal-item-meta'>" + count + " open tasks</div></div>";
-      if (p.id !== "project-inbox") el.appendChild(itemActions("project", null, function () { personal.removeProject(p.id); renderPersonal(); }));
-      projectList.appendChild(el);
-    });
-
-    var noteList = $("note-list"); noteList.innerHTML = "";
-    data.notes.slice().sort(function (a, b) { return (b.updated || "").localeCompare(a.updated || ""); }).forEach(function (n) {
-      var el = document.createElement("div"); el.className = "personal-item";
-      el.innerHTML = "<div class='personal-item-main'><div class='personal-item-title'>" + esc(n.title) + "</div><div class='personal-item-meta personal-note'>" + esc(n.body) + "</div></div>";
-      el.appendChild(itemActions("note", null, function () { personal.removeNote(n.id); renderPersonal(); }));
-      noteList.appendChild(el);
-    });
-    if (!data.notes.length) noteList.innerHTML = "<div class='empty'>No notes yet.</div>";
-  }
-  function showPersonal() { showView("personal"); renderPersonal(); }
-
-  $("task-form").onsubmit = function (e) { e.preventDefault(); try { personal.addTask({ title: $("task-title").value, project: $("task-project").value, due: $("task-due").value, priority: $("task-priority").value }); $("task-title").value = ""; $("task-due").value = ""; renderPersonal(); } catch (err) { toast(err.message, "bad"); } };
-  $("event-form").onsubmit = function (e) { e.preventDefault(); try { personal.addEvent({ title: $("event-title").value, date: $("event-date").value }); $("event-title").value = ""; $("event-date").value = ""; renderPersonal(); } catch (err) { toast(err.message, "bad"); } };
-  $("project-form").onsubmit = function (e) { e.preventDefault(); try { personal.addProject($("project-title").value); $("project-title").value = ""; renderPersonal(); } catch (err) { toast(err.message, "bad"); } };
-  $("note-form").onsubmit = function (e) { e.preventDefault(); try { personal.addNote({ title: $("note-title").value, body: $("note-body").value }); $("note-title").value = ""; $("note-body").value = ""; renderPersonal(); } catch (err) { toast(err.message, "bad"); } };
-  $("personal-clear").onclick = function () { if (!personal || !window.confirm("Clear all Personal Hub tasks, projects, events, and notes?")) return; personal.clear(); renderPersonal(); toast("Personal workspace cleared", "ok"); };
-  $("personal-export").onclick = function () {
-    if (!personal) return;
-    var blob = new Blob([personal.exportJson()], { type: "application/json" }), a = document.createElement("a");
-    a.href = URL.createObjectURL(blob); a.download = "personal-hub-" + new Date().toISOString().slice(0, 10) + ".json"; a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
-  };
 
   /* ---------- report state ---------- */
   function manifest() { return cur.pkg.manifest; }
@@ -97,7 +31,7 @@
   function setStatus() { var s = $("r-status"); s.textContent = cur.dirty ? "unsaved changes" : "saved"; s.className = "chip " + (cur.dirty ? "warn" : "ok"); }
   var APP = "Report Hub " + RH.APP_VERSION;
   function touch() { if (!cur.dirty) { cur.dirty = true; manifest().meta.app = APP; manifest().meta.generated = new Date().toISOString(); $("r-gen").textContent = manifest().meta.generated.slice(0, 10); } setStatus(); }
-function snapshot() { var m = JSON.parse(JSON.stringify(manifest())), f = filters ? filters.get() : {}; if (Object.keys(f).length) m.filters = f; else delete m.filters; return { manifest: m, files: cur.pkg.files }; }
+  function snapshot() { return { manifest: JSON.parse(JSON.stringify(manifest())), files: cur.pkg.files }; }
   window.addEventListener("beforeunload", function (e) { if (cur && cur.dirty) { e.preventDefault(); e.returnValue = ""; } });
 
   function renderHeader() {
@@ -284,7 +218,7 @@ function snapshot() { var m = JSON.parse(JSON.stringify(manifest())), f = filter
   })();
 
   /* ---------- grids ---------- */
-  var env = { getFrame: function (except) { var f = cur && cur.frame; return f && filters ? filters.apply(f, { except: except }) : f; }, columns: function () { return cur && cur.frame ? cur.frame.cols.map(function (c) { return { name: c.name, type: c.type }; }) : []; } };
+  var env = { getFrame: function () { return cur && cur.frame; }, columns: function () { return cur && cur.frame ? cur.frame.cols.map(function (c) { return { name: c.name, type: c.type }; }) : []; } };
   function mountGrid(key, el) {
     if (grids[key]) grids[key].destroy();
     grids[key] = G.mount($(el), { layout: manifest()[key === "analysis" ? "layout" : "summary"] || [], defaults: P.defaults, title: P.title,
@@ -293,7 +227,6 @@ function snapshot() { var m = JSON.parse(JSON.stringify(manifest())), f = filter
   }
   function mountGrids() { mountGrid("analysis", "grid-analysis"); mountGrid("summary", "grid-summary"); renderTools(); }
   function refreshPanels() { ["analysis", "summary"].forEach(function (k) { var g = grids[k]; if (!g) return; g.getLayout().forEach(function (p) { var i = g.getInstance(p.id); if (i && i.refresh) i.refresh(); }); }); renderTools(); }
-  if (filters) filters.subscribe(function () { if (fsilent || !cur) return; refreshPanels(); touch(); });
   function addComponent(c) { var g = (c === "rh-kpi" || c === "rh-narrative") ? grids.summary : grids.analysis; if (g) g.add({ component: c }); }
   var vt = 0;
   function renderTools() {
@@ -305,7 +238,6 @@ function snapshot() { var m = JSON.parse(JSON.stringify(manifest())), f = filter
   async function openReport(pkg, o) {
     o = o || {}; if (unsub) { unsub(); unsub = null; }
     V.clear(); cur = { id: o.id || null, pkg: { manifest: Cfg.migrate(pkg.manifest), files: pkg.files || {} }, dirty: !!o.dirty, frame: null, raw: null, parsed: {}, combo: null, dbs: {} };
-    if (filters) { fsilent = true; try { filters.fromJSON((pkg.manifest && pkg.manifest.filters) || {}); } catch (e) { filters.clearAll(); } fsilent = false; }
     showView("report"); renderHeader(); setStatus(); setEdit(o.edit !== false); $("r-save").hidden = MODE === "report"; $("r-back").hidden = MODE === "report"; problemsChip(o.problems || []);
     $("sec-data").open = !(o.collapseData);
     await loadData(); renderHeader();
@@ -328,12 +260,6 @@ function snapshot() { var m = JSON.parse(JSON.stringify(manifest())), f = filter
   $("x-html").onclick = function () { try { var s = snapshot(); E.download(slug(s.manifest.meta.title) + ".html", E.standaloneHtml(s, pageParts()), "text/html"); toast("Standalone HTML downloaded", "ok"); } catch (e) { toast(e.message, "bad"); } };
   $("x-json").onclick = function () { var s = snapshot(), f = Pkg.buildFiles(s); E.download("manifest.json", f["manifest.json"], "application/json"); };
   $("x-csv").onclick = function () { if (!cur.frame) return toast("No data loaded", "warn"); E.download(slug(manifest().meta.title) + "_cleaned.csv", cur.frame.toCSV(), "text/csv"); };
-  $("x-sqlite").onclick = function () {
-    if (!cur.frame) return toast("No data loaded", "warn");
-    E.sqliteBytes(cur.frame, { table: "data", schema: dataEntry().schema })
-      .then(function (b) { E.download(slug(manifest().meta.title) + ".sqlite", b, "application/vnd.sqlite3"); toast("SQLite downloaded", "ok"); })
-      .catch(function (e) { toast(e.message, "bad"); });
-  };
   $("x-print").onclick = function () { E.print(); };
 
   /* ---------- hub ---------- */
@@ -358,7 +284,13 @@ function snapshot() { var m = JSON.parse(JSON.stringify(manifest())), f = filter
     } catch (e) { if (e && e.name !== "AbortError") toast(e.message, "bad"); }
   }
   $("hub-ver").textContent = RH.APP_VERSION;
-  $("hub-personal").onclick = showPersonal;
+  // Data tools: standalone pages that ship next to hub.html (relative links, work from file://). Add one line per tool.
+  var TOOLS = [
+    { title: "PLEX Data Clean Up", desc: "Clean a WorkQueueExport (CSV or Excel paste) into A&A Log rows, apply the PL_ rules, and reconcile missing claims against supervisor statuses.", href: "PLEX Data Clean Up.html", tag: "rh-plex" }
+  ];
+  $("tools").innerHTML = TOOLS.map(function (t) {
+    return "<div class='tool'><h3>" + esc(t.title) + "</h3><div class='m'>" + esc(t.tag || "") + "</div><p>" + esc(t.desc) + "</p><div class='row'><a class='btn pri' href='" + encodeURI(t.href) + "' style='text-decoration:none'>Open</a></div></div>";
+  }).join("");
   $("hub-new").onclick = function () { openReport({ manifest: Cfg.defaults({ title: "Untitled report", generated: new Date().toISOString(), app: APP }), files: {} }, { dirty: true, edit: true }); };
   $("hub-sample").onclick = function () {
     var m = Cfg.defaults({ title: "Clinic wait-time analysis (synthetic)", version: "1.0.0", author: "Report Hub sample", generated: new Date().toISOString(), source: "synthetic_clinic.csv (seeded, no real data)", app: APP });
@@ -408,7 +340,7 @@ function snapshot() { var m = JSON.parse(JSON.stringify(manifest())), f = filter
   $("hub-dirinput").onchange = function (e) { importFileList(e.target.files); e.target.value = ""; };
 
   /* ---------- start ---------- */
-  window.__RH_APP__ = { openReport: openReport, importMap: importMap, renderHub: renderHub, state: function () { return cur; }, grids: function () { return grids; }, setEdit: setEdit, filters: filters };
+  window.__RH_APP__ = { openReport: openReport, importMap: importMap, renderHub: renderHub, state: function () { return cur; }, grids: function () { return grids; }, setEdit: setEdit };
   function startReportMode() {
     var m = null; try { m = Cfg.fromWindow(); } catch (e) { m = null; }
     if (!m) { showView("hub"); $("hub-meta").textContent = "This report page has no manifest.js next to it. Open the hub instead."; return; }
