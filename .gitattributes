@@ -1,5 +1,15 @@
+# Source and generated text files are LF everywhere (the e2e round trip is byte-for-byte).
 * text=auto eol=lf
-tests/data_m2_crlf.csv -text
+*.html text eol=lf
+*.js text eol=lf
+*.md text eol=lf
+*.json text eol=lf
+*.csv text eol=lf
+*.tsv text eol=lf
+*.ndjson text eol=lf
+*.yaml text eol=lf
+*.py text eol=lf
+# Binary
+*.zip binary
 *.db binary
-*.wasm binary
 *.png binary
