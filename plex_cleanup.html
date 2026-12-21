@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark light">
+<title>PLEX Data Clean Up | Report Hub</title>
+<style>
+:root{--bg:#0b0f14;--panel:#121923;--raised:#1a2332;--line:#243044;--line-2:#33425a;--ink:#e6edf5;--muted:#93a3b8;--faint:#5e6e84;--accent:#2dd4bf;--accent-ink:#04201c;--ok:#34d399;--warn:#fbbf24;--bad:#f87171;--sans:system-ui,"Segoe UI",Roboto,sans-serif;--mono:ui-monospace,"Cascadia Mono",Consolas,monospace}
+@media(prefers-color-scheme:light){:root{--bg:#f4f6f9;--panel:#fff;--raised:#eef2f7;--line:#dbe2ec;--line-2:#c2cddb;--ink:#101823;--muted:#4f6076;--faint:#8493a8;--accent:#0f766e;--accent-ink:#fff;--ok:#047857;--warn:#b45309;--bad:#b91c1c}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--sans)}main{max-width:1240px;margin:0 auto;padding:24px clamp(16px,3vw,32px) 64px}
+h1{margin:0 0 4px;font-size:1.6rem;letter-spacing:-.02em}h2{margin:0;font-size:1.05rem}.eyebrow{font:600 11px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--accent);margin:0 0 6px}.meta{color:var(--muted);font-size:13px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px;margin-top:16px;min-width:0}.ph{display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:12px;flex-wrap:wrap}.tag{font:11.5px var(--mono);color:var(--muted)}
+textarea,input,select{background:var(--raised);color:var(--ink);border:1px solid var(--line-2);border-radius:8px;padding:7px 9px;font:13px var(--mono);width:100%}textarea{min-height:120px;resize:vertical;white-space:pre}input[type=checkbox]{width:auto}
+label{font-size:12.5px;color:var(--muted);display:block;margin-bottom:4px}.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.drop{border:1.5px dashed var(--line-2);border-radius:10px;padding:16px;text-align:center;color:var(--muted);background:var(--raised);cursor:pointer;margin-bottom:10px}.drop:hover,.drop.over,.drop:focus-visible{border-color:var(--accent);outline:none;color:var(--ink)}
+.btn{font:600 13px var(--sans);padding:8px 14px;border-radius:9px;border:1px solid var(--line-2);background:var(--raised);color:var(--ink);cursor:pointer}.btn:hover{border-color:var(--accent)}.btn.pri{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}.btn:disabled{opacity:.45;cursor:not-allowed}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.chip{font:11.5px var(--mono);padding:3px 9px;border-radius:999px;border:1px solid var(--line-2);color:var(--muted);background:var(--raised)}.chip b{color:var(--ink)}.chip.ok{color:var(--ok);border-color:var(--ok)}.chip.warn{color:var(--warn);border-color:var(--warn)}.chip.bad{color:var(--bad);border-color:var(--bad)}
+table{border-collapse:collapse;width:100%;font-size:12.5px}th,td{padding:5px 9px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}th{position:sticky;top:0;background:var(--raised);font:600 11px var(--mono);z-index:1}.scroll{overflow:auto;max-height:430px;border:1px solid var(--line);border-radius:8px}
+th.k-derived{color:var(--accent)}th.k-seed{color:var(--warn)}th.k-input{color:#a78bfa}th.k-flow{color:var(--faint)}td.mono,.mono{font-family:var(--mono)}
+.msg{font-size:13px;padding:6px 10px;border-radius:8px;margin:4px 0;border:1px solid var(--line)}.msg.error{border-color:var(--bad);color:var(--bad)}.msg.warn{border-color:var(--warn);color:var(--warn)}.msg.info{color:var(--muted)}
+.banner{padding:10px 14px;border-radius:10px;border:1px solid var(--line-2);font-weight:600;margin:8px 0}.banner.ok{border-color:var(--ok);color:var(--ok)}.banner.warn{border-color:var(--warn);color:var(--warn)}
+details{margin-top:10px;border:1px solid var(--line);border-radius:9px;padding:8px 12px;background:var(--raised);font-size:13px;color:var(--muted)}summary{cursor:pointer;color:var(--ink)}.legend span{margin-right:12px;font:11px var(--mono)}
+[hidden]{display:none!important}.small{font-size:12.5px;color:var(--muted)}
+@media print{body{background:#fff;color:#000}.panel{border-color:#999}textarea,.drop,.btn,details.opts{display:none}.scroll{max-height:none}}
+</style></head><body><main>
+<p class="eyebrow">Report Hub &middot; component rh-plex</p><h1>PLEX Data Clean Up</h1>
+<div class="meta">Paste or drop the WorkQueueExport, get rows shaped like the A&amp;A Log Production table. Everything runs in this page; nothing is sent anywhere, and nothing is saved when you close it.</div>
+
+<section class="panel"><div class="ph"><h2>1 &middot; Work queue export</h2><span class="tag" id="srcTag">CSV file or cells copied from Excel</span></div>
+<div class="drop" id="drop" tabindex="0" role="button" aria-label="Choose or drop the WorkQueueExport CSV"><b>Drop the WorkQueueExport CSV here</b> or click to browse<input type="file" id="file" accept=".csv,.tsv,.txt,text/csv,text/plain" hidden></div>
+<label for="exp">&hellip;or paste the export here (include the header row)</label><textarea id="exp" spellcheck="false" placeholder="Claim ID&#9;Date of Claim&#9;..."></textarea>
+<div id="parseMsg" aria-live="polite"></div></section>
+
+<section class="panel"><div class="ph"><h2>2 &middot; Optional lists</h2><span class="tag">one claim per line &middot; paste a column from Excel</span></div>
+<div class="grid">
+<div><label for="prior">Prior active claim IDs (the claims currently IN the log)</label><textarea id="prior" spellcheck="false" placeholder="126000001&#10;126000002"></textarea><div class="small" id="priorTag"></div></div>
+<div><label for="conf">Supervisor closure list: Claim ID, Status, Note<br>Status = Closed, Continued at Auth, Deferred or Returned</label><textarea id="conf" spellcheck="false" placeholder="126000001&#9;Closed&#9;confirmed by supervisor"></textarea><div class="small" id="confTag"></div></div>
+<div><label for="excl">Exclusions: Claim ID, Reason (sets PL_Excluded = true, PL_InOrOut = OUT)</label><textarea id="excl" spellcheck="false" placeholder="126000003&#9;needs special handling"></textarea><div class="small" id="exclTag"></div></div>
+</div>
+<details class="opts"><summary>Options</summary><div class="grid" style="margin-top:10px">
+<div><label for="bool">Flag style</label><select id="bool"><option value="YN">Y / N (matches the current log)</option><option value="TF">TRUE / FALSE</option></select></div>
+<div><label for="days">Backlog threshold (days pending)</label><input id="days" type="number" min="1" value="125"></div>
+<div><label for="asof">As-of date (blank = taken from the export)</label><input id="asof" type="date"></div>
+<div><label for="ep">Attorney-fee rule: EP codes that never qualify</label><input id="ep" value="110, 010"></div>
+<div><label for="phr">Attorney-fee phrases (one per line)</label><textarea id="phr" style="min-height:64px">Attorney Fee Eligible
+Private Attorney - Fees Payable</textarea></div>
+<div><label><input type="checkbox" id="seed" checked> Fill starting values for new claims (state, self-auth, sensitive, rework, timestamps)</label><label><input type="checkbox" id="hdr"> Include the header row when copying</label></div>
+</div></details></section>
+
+<section class="panel" id="out" hidden><div class="ph"><h2>3 &middot; Cleaned table</h2><div class="row"><button class="btn pri" id="copy">Copy for Excel</button><button class="btn" id="dlCsv">Download CSV</button><button class="btn" id="dlJson">Download JSON</button><button class="btn" id="dlFlow">Flow notes (JSON)</button><button class="btn" onclick="window.print()">Print</button></div></div>
+<div id="copyMsg" class="small" aria-live="polite"></div><div class="chips" id="chips"></div><div id="issues"></div>
+<details open><summary>How each flag was computed</summary><div class="scroll" style="max-height:none;margin-top:8px"><table id="rules"></table></div><div class="small" style="margin-top:6px" id="ruleNote"></div></details>
+<details><summary>Rules for new-claim starting values and columns the flow owns</summary><div class="scroll" style="max-height:none;margin-top:8px"><table id="rules2"></table></div></details>
+<p class="small legend" style="margin:12px 0 4px"><span>source</span><span style="color:var(--accent)">derived (refreshed every run)</span><span style="color:var(--warn)">seed (new claims only)</span><span style="color:#a78bfa">input list</span><span style="color:var(--faint)">flow-owned (blank)</span></p>
+<div class="scroll"><table id="preview"></table></div><div class="small" id="previewNote"></div></section>
+
+<section class="panel" id="recon" hidden><div class="ph"><h2>4 &middot; Reconciliation</h2><div class="row"><button class="btn" id="dlRec">Download CSV</button></div></div><div id="reconBody"></div></section>
+</main>
+<script src="components/rh-core.js"></script><script src="components/rh-paste.js"></script><script src="components/rh-plex.js"></script>
+<script>
+(function () {
+  "use strict";
+  var X = RH.get("rh-plex"), esc = RH.escapeHtml, $ = function (id) { return document.getElementById(id); };
+  var state = { text: "", fileName: "", result: null, rec: null, manual: {}, timer: 0 };
+
+  /* ---------- input ---------- */
+  function setText(t, name) { state.text = t; state.fileName = name || ""; $("exp").value = t; state.manual = {}; schedule(); }
+  function readFile(f) {
+    if (!f) return;
+    if (/\.xlsx?$/i.test(f.name)) { $("parseMsg").innerHTML = '<div class="msg error">Excel workbooks are not read here. Select the cells in Excel, copy them, and paste into the box (or save the export as CSV).</div>'; return; }
+    f.text().then(function (t) { setText(t, f.name); }, function (e) { $("parseMsg").innerHTML = '<div class="msg error">Could not read the file: ' + esc(e.message) + '</div>'; });
+  }
+  var drop = $("drop"), fileInput = $("file");
+  drop.addEventListener("click", function () { fileInput.click(); });
+  drop.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fileInput.click(); } });
+  fileInput.addEventListener("change", function () { readFile(fileInput.files[0]); fileInput.value = ""; });
+  ["dragover", "dragenter"].forEach(function (n) { document.addEventListener(n, function (e) { e.preventDefault(); if (drop.contains(e.target)) drop.classList.add("over"); }); });
+  ["dragleave", "drop"].forEach(function (n) { document.addEventListener(n, function (e) { e.preventDefault(); drop.classList.remove("over"); }); });
+  document.addEventListener("drop", function (e) { if (e.dataTransfer && e.dataTransfer.files.length) readFile(e.dataTransfer.files[0]); });   // a mis-aimed drop never navigates away
+  ["exp", "prior", "conf", "excl", "bool", "days", "asof", "ep", "phr", "seed"].forEach(function (id) {
+    $(id).addEventListener("input", function () { if (id === "exp") { state.text = $("exp").value; state.fileName = ""; state.manual = {}; } schedule(); });
+    $(id).addEventListener("change", schedule);
+  });
+  function schedule() { clearTimeout(state.timer); state.timer = setTimeout(update, 200); }
+
+  /* ---------- run ---------- */
+  function listIds(text, o) { return text.trim() ? X.parseList(text, o) : null; }
+  function options() {
+    var excl = listIds($("excl").value, { noStatus: true }), map = {};
+    if (excl) excl.entries.forEach(function (e) { map[e.id] = e.note || "excluded"; });
+    return { backlogDays: Math.max(1, +$("days").value || 125), boolStyle: $("bool").value, asOf: $("asof").value || "", seedState: $("seed").checked, exclusions: map,
+      attyPhrases: $("phr").value.split(/\r?\n/), attyExcludeEp: $("ep").value.split(/[,\s]+/).filter(Boolean).map(Number).filter(isFinite), now: new Date() };
+  }
+  function update() {
+    if (!state.text.trim()) { $("out").hidden = true; $("recon").hidden = true; $("parseMsg").innerHTML = ""; state.result = null; return; }
+    var excl = listIds($("excl").value, { noStatus: true });
+    $("exclTag").textContent = excl ? excl.entries.length + " claim(s) listed" + (excl.issues.length ? " · " + excl.issues.length + " line(s) skipped" : "") : "";
+    state.result = X.run(state.text, options());
+    renderResult(); recompute();
+  }
+  function recompute() {
+    var r = state.result; if (!r || !r.ok) { $("recon").hidden = true; return; }
+    var prior = listIds($("prior").value), conf = listIds($("conf").value);
+    $("priorTag").textContent = prior ? prior.entries.length + " claim(s)" : "";
+    $("confTag").textContent = conf ? conf.entries.length + " claim(s)" + (conf.issues.length ? " · " + conf.issues.length + " note(s) below" : "") : "";
+    state.rec = X.reconcile({ ids: r.ids, prior: prior ? prior.entries.map(function (e) { return e.id; }) : null, confirmations: conf ? conf.entries : [], manual: state.manual });
+    state.recNotes = (prior ? prior.issues : []).concat(conf ? conf.issues : []);
+    renderRecon();
+  }
+
+  /* ---------- render ---------- */
+  function chip(label, val, cls) { return '<span class="chip ' + (cls || "") + '"><b>' + esc(val) + "</b> " + esc(label) + "</span>"; }
+  function renderResult() {
+    var r = state.result, s = r.stats, pm = r.parseWarnings || [];
+    $("srcTag").textContent = state.fileName ? state.fileName : "pasted text";
+    $("parseMsg").innerHTML = pm.map(function (m) { return '<div class="msg warn">' + esc(m) + "</div>"; }).join("");
+    $("out").hidden = false;
+    if (!r.ok) { $("chips").innerHTML = ""; $("issues").innerHTML = r.issues.map(msgHtml).join(""); $("preview").innerHTML = ""; $("previewNote").textContent = ""; $("rules").innerHTML = ""; $("rules2").innerHTML = ""; ["copy", "dlCsv", "dlJson", "dlFlow"].forEach(function (b) { $(b).disabled = true; }); return; }
+    ["copy", "dlCsv", "dlJson", "dlFlow"].forEach(function (b) { $(b).disabled = false; });
+    var c = r.counts;
+    $("chips").innerHTML = chip("claims", s.rowsOut, "ok") + chip("as-of", r.asOf.date) + chip("backlog", c.backlog) + chip("Blue Water Navy", c.bwn) + chip("ALS", c.als) + chip("homeless", c.homeless) +
+      chip("attorney fee", c.atty) + chip("self-auth", c.selfAuth) + chip("excluded", c.excluded) + chip("awaiting award", c.awaitingAward) + chip("awaiting auth", c.awaitingAuth) +
+      (s.duplicates ? chip("duplicates dropped", s.duplicates, "warn") : "") + (s.skipped ? chip("rows skipped", s.skipped, "bad") : "") + (s.neutralized ? chip("cells prefixed with ' (formula guard)", s.neutralized, "warn") : "");
+    $("issues").innerHTML = r.issues.slice(0, 25).map(msgHtml).join("") + (r.issues.length > 25 ? '<details><summary>' + (r.issues.length - 25) + ' more</summary>' + r.issues.slice(25).map(msgHtml).join("") + "</details>" : "");
+    $("rules").innerHTML = "<tr><th>Flag</th><th>Claims</th><th>How it was computed</th></tr>" + r.rules.map(function (x) { return "<tr><td class='mono'>" + esc(x.column) + "</td><td>" + x.matched + "</td><td style='white-space:normal'>" + esc(x.how) + "</td></tr>"; }).join("");
+    var pmatch = Object.keys(r.phraseMatches).map(function (k) { return '"' + k + '": ' + r.phraseMatches[k] + " claim(s)"; }).join("; ");
+    $("ruleNote").textContent = "Attorney-fee phrase matches anywhere in the export (before the awaiting-authorization and EP checks): " + pmatch + ". Export had " + s.rowsIn + " data rows; " + s.unmappedHeaders.length + " export columns are not part of the log and were dropped.";
+    $("rules2").innerHTML = "<tr><th>Column</th><th>Rule</th></tr>" + X.RULES.map(function (x) { return "<tr><td class='mono'>" + esc(x.column) + "</td><td style='white-space:normal'>" + esc(x.rule) + "</td></tr>"; }).join("");
+    var cols = r.columns, rows = r.records.slice(0, 25), kind = {};
+    X.COLUMNS.forEach(function (k) { kind[k.name] = k.kind; });
+    $("preview").innerHTML = "<tr>" + cols.map(function (n) { return '<th class="k-' + kind[n] + '">' + esc(n) + "</th>"; }).join("") + "</tr>" +
+      rows.map(function (rec) { return "<tr>" + cols.map(function (n) { return "<td>" + esc(rec[n]) + "</td>"; }).join("") + "</tr>"; }).join("");
+    $("previewNote").textContent = "Showing the first " + rows.length + " of " + r.records.length + " rows. Copy and Download include all rows.";
+  }
+  function msgHtml(i) { return '<div class="msg ' + i.level + '">' + esc(i.message) + "</div>"; }
+
+  function renderRecon() {
+    var rc = state.rec, el = $("reconBody"); $("recon").hidden = false;
+    if (!rc.available) { el.innerHTML = '<div class="msg info">Paste the prior active claim IDs (section 2) to find claims that dropped out of this export and reconcile them against the supervisor closure list.</div>'; $("dlRec").disabled = true; return; }
+    $("dlRec").disabled = false;
+    var c = rc.counts, h = "";
+    h += '<div class="banner ' + (rc.reconciled ? "ok" : "warn") + '">' + (rc.reconciled ? "Reconciled: every missing claim has a supervisor status." : c.unresolved + " missing claim(s) need a supervisor status" + (c.conflicts ? " and " + c.conflicts + " conflict(s) need review" : "") + ".") + "</div>";
+    h += '<div class="chips">' + chip("prior active", c.prior) + chip("still in queue", c.stillInQueue, "ok") + chip("new in this export", c.newClaims) + chip("missing", c.missing, c.missing ? "warn" : "") +
+      X.STATUSES.map(function (s) { return chip(s, c.byStatus[s]); }).join("") + chip("needs review", c.unresolved, c.unresolved ? "bad" : "ok") + "</div>";
+    h += '<div class="small mono">' + esc(rc.equation) + "</div>";
+    h += (state.recNotes || []).slice(0, 10).map(function (m) { return '<div class="msg warn">' + esc(m) + "</div>"; }).join("");
+    if (rc.missing.length) {
+      h += '<div class="scroll" style="margin-top:10px"><table><tr><th>Claim ID</th><th>Supervisor status</th><th>Source</th><th>Note</th></tr>' + rc.missing.map(function (m) {
+        return "<tr><td class='mono'>" + m.id + '</td><td><select data-id="' + m.id + '" aria-label="Status for claim ' + m.id + '"><option value="">Needs review</option>' +
+          X.STATUSES.map(function (s) { return '<option' + (m.status === s ? " selected" : "") + ">" + s + "</option>"; }).join("") + "</select></td><td>" + esc(m.source) + "</td><td style='white-space:normal'>" + esc(m.note) + "</td></tr>"; }).join("") + "</table></div>";
+    }
+    if (rc.conflicts.length) h += "<h3 style='font-size:.95rem'>Conflicts</h3>" + rc.conflicts.map(function (m) { return '<div class="msg error"><span class="mono">' + m.id + "</span> " + esc(m.message) + "</div>"; }).join("");
+    if (rc.unknown.length) h += "<h3 style='font-size:.95rem'>Not recognised</h3>" + rc.unknown.map(function (m) { return '<div class="msg warn"><span class="mono">' + m.id + "</span> " + esc(m.status) + ": " + esc(m.message) + "</div>"; }).join("");
+    el.innerHTML = h;
+    Array.prototype.forEach.call(el.querySelectorAll("select[data-id]"), function (sel) { sel.addEventListener("change", function () { state.manual[sel.getAttribute("data-id")] = sel.value || ""; recompute(); }); });
+  }
+
+  /* ---------- output ---------- */
+  function stampName(ext, kind) { var d = new Date(), p = function (n) { return (n < 10 ? "0" : "") + n; }; return "PLEX_" + (kind || "clean") + "_" + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + "_" + p(d.getHours()) + p(d.getMinutes()) + "." + ext; }
+  function download(name, text, type) { var a = document.createElement("a"), u = URL.createObjectURL(new Blob([text], { type: type })); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 2000); }
+  function copyText(text) {
+    var done = function () { $("copyMsg").textContent = "Copied " + state.result.records.length + " rows" + ($("hdr").checked ? " with header" : "") + ". Paste into Excel at the first cell of the target range."; };
+    var fallback = function () { var t = document.createElement("textarea"); t.value = text; t.style.cssText = "position:fixed;opacity:0"; document.body.appendChild(t); t.select(); var ok = false; try { ok = document.execCommand("copy"); } catch (e) { } t.remove(); if (ok) done(); else $("copyMsg").textContent = "Copy was blocked by the browser. Use Download CSV instead."; };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, fallback); else fallback();
+  }
+  $("copy").addEventListener("click", function () { copyText(X.toTSV(state.result.records, { header: $("hdr").checked })); });
+  $("dlCsv").addEventListener("click", function () { download(stampName("csv"), "\ufeff" + X.toCSV(state.result.records), "text/csv;charset=utf-8"); });
+  $("dlJson").addEventListener("click", function () { download(stampName("json"), X.toJSON(state.result.records), "application/json"); });
+  $("dlFlow").addEventListener("click", function () { download("PLEX_flow_notes.json", JSON.stringify(X.flowNotes(state.result), null, 2), "application/json"); });
+  $("dlRec").addEventListener("click", function () {
+    var rc = state.rec, q = function (v) { v = String(v == null ? "" : v); if (/^[=+\-@]/.test(v)) v = "'" + v; return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }, lines = [["Claim ID", "Result", "Status", "Source", "Note"].join(",")];
+    rc.missing.forEach(function (m) { lines.push([m.id, "Missing from export", m.status || "NEEDS REVIEW", m.source, m.note].map(q).join(",")); });
+    rc.conflicts.forEach(function (m) { lines.push([m.id, "Conflict", m.status, "list", m.message].map(q).join(",")); });
+    rc.unknown.forEach(function (m) { lines.push([m.id, "Not recognised", m.status, "list", m.message].map(q).join(",")); });
+    download(stampName("csv", "reconciliation"), "\ufeff" + lines.join("\r\n") + "\r\n", "text/csv;charset=utf-8");
+  });
+})();
+</script></body></html>
